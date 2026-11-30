@@ -564,8 +564,7 @@ describe('sign-in round trip', () => {
         .digest('base64url')
 
       const start = await browse(
-        `/auth?${new URLSearchParams({
-          client_id: 'runner',
+        await authorizeUrl({
           response_type: 'code',
           scope: CLIENT_SCOPE,
           prompt: 'login consent',
@@ -574,7 +573,7 @@ describe('sign-in round trip', () => {
           nonce: 'nonce-after-recovery',
           code_challenge: challenge,
           code_challenge_method: 'S256'
-        }).toString()}`
+        })
       )
       const interaction = String(start.headers.location)
 
