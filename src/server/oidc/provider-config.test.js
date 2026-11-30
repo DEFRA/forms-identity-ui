@@ -69,8 +69,9 @@ describe('buildProviderConfig', () => {
       Session: 86400,
       Grant: 604800
     })
+    // amr tells the client that a sign-in went through account recovery
     expect(cfg.claims).toEqual({
-      openid: ['sub'],
+      openid: ['sub', 'amr'],
       email: ['email']
     })
   })

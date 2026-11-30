@@ -203,15 +203,17 @@ export async function getOtp(uid, token, purpose) {
 }
 
 /**
- * Completes JIT change email address
- * @param {{ uid: string, accountId: string }} input
+ * Completes JIT change email address. The language is that of the email sent
+ * to the previous address.
+ * @param {{ uid: string, accountId: string, language: string }} input
  * @param {string} token
  * @returns {Promise<CompleteResult>}
  */
-export async function updateEmail({ uid, accountId }, token) {
+export async function updateEmail({ uid, accountId, language }, token) {
   const { body } = await patchJson(
     new URL(`/accounts/${hashId(uid)}/${accountId}/email`, baseUrl),
     {
+      payload: { language },
       headers: bearerHeaders(token)
     }
   )
@@ -259,5 +261,123 @@ export async function deleteAccount({ uid, accountId }, token) {
 }
 
 /**
+ * @typedef {{ language: string, serviceName?: string }} MessageOptions
+ * @typedef {{ status: 'otp-issued' } | { status: 'locked-out', lockedUntil: string } | { status: 'invalid' } | { status: 'invalid-phone' } | { status: 'not-matched' }} RecoveryRequestResult
+ * @typedef {{ status: 'valid' } | { status: 'invalid-phone' }} RecoveryPhoneCheckResult
+ * @typedef {{ status: 'otp-issued' } | { status: 'locked-out', lockedUntil: string } | { status: 'invalid' } | { status: 'same-as-current' } | { status: 'already-in-use' }} RecoveryEmailResult
+ * @typedef {{ status: 'valid' } | { status: 'invalid' } | { status: 'invalid-code-format' } | { status: 'invalid-code-consumed-or-expired' }} RecoveryVerifyResult
+ * @typedef {{ status: 'signed-in', accountId: string, endedSessions?: EndedSession[] } | { status: 'invalid' } | { status: 'invalid-code-format' } | { status: 'invalid-code-consumed-or-expired' } | { status: 'same-as-current' } | { status: 'already-in-use' }} RecoveryCompleteResult
+ */
+
+/**
+ * Posts to one of the account recovery routes. The interaction uid is
+ * hashed, as for every other call.
+ * @param {string} path
+ * @param {{ uid: string } & Record<string, unknown>} payload
+ * @param {string} token
+ */
+async function postRecovery(path, { uid, ...rest }, token) {
+  const { body } = await postJson(new URL(path, baseUrl), {
+    payload: { uid: hashId(uid), ...rest },
+    headers: bearerHeaders(token)
+  })
+  return body
+}
+
+/**
+ * Account recovery, first step: checks the email address and phone number
+ * and sends a code to the phone number when they match an account. The API
+ * answers not-matched, and sends nothing, when they do not.
+ * @param {{ uid: string, email: string, phone: string } & MessageOptions} input
+ * @param {string} token
+ * @returns {Promise<RecoveryRequestResult>}
+ */
+export async function startRecovery(input, token) {
+  return /** @type {RecoveryRequestResult} */ (
+    await postRecovery('/recovery/start', input, token)
+  )
+}
+
+/**
+ * Account recovery: checks only the format of a phone number, with the rule
+ * the API uses for the first step. It reads no data and sends nothing, so it
+ * does not take the interaction uid.
+ * @param {{ phone: string }} input
+ * @param {string} token
+ * @returns {Promise<RecoveryPhoneCheckResult>}
+ */
+export async function checkRecoveryPhone({ phone }, token) {
+  const { body } = await postJson(new URL('/recovery/phone/check', baseUrl), {
+    payload: { phone },
+    headers: bearerHeaders(token)
+  })
+  return /** @type {RecoveryPhoneCheckResult} */ (body)
+}
+
+/**
+ * Account recovery: sends the phone code again
+ * @param {{ uid: string } & MessageOptions} input
+ * @param {string} token
+ * @returns {Promise<RecoveryRequestResult>}
+ */
+export async function resendRecoveryPhoneCode(input, token) {
+  return /** @type {RecoveryRequestResult} */ (
+    await postRecovery('/recovery/phone/resend', input, token)
+  )
+}
+
+/**
+ * Account recovery: checks the phone code
+ * @param {{ uid: string, code: string }} input
+ * @param {string} token
+ * @returns {Promise<RecoveryVerifyResult>}
+ */
+export async function verifyRecoveryPhone(input, token) {
+  return /** @type {RecoveryVerifyResult} */ (
+    await postRecovery('/recovery/phone/verify', input, token)
+  )
+}
+
+/**
+ * Account recovery: sends a code to the new email address
+ * @param {{ uid: string, email: string } & MessageOptions} input
+ * @param {string} token
+ * @returns {Promise<RecoveryEmailResult>}
+ */
+export async function requestRecoveryEmail(input, token) {
+  return /** @type {RecoveryEmailResult} */ (
+    await postRecovery('/recovery/email', input, token)
+  )
+}
+
+/**
+ * Account recovery: sends the email code again
+ * @param {{ uid: string } & MessageOptions} input
+ * @param {string} token
+ * @returns {Promise<RecoveryEmailResult>}
+ */
+export async function resendRecoveryEmailCode(input, token) {
+  return /** @type {RecoveryEmailResult} */ (
+    await postRecovery('/recovery/email/resend', input, token)
+  )
+}
+
+/**
+ * Account recovery, last step: checks the email code, changes the email
+ * address on the account and returns the account to sign in. The language is
+ * that of the email sent to the previous address. The API also ends the
+ * other sessions of the account and returns the client sessions it ended.
+ * @param {{ uid: string, code: string, language: string }} input
+ * @param {string} token
+ * @returns {Promise<RecoveryCompleteResult>}
+ */
+export async function completeRecovery(input, token) {
+  return /** @type {RecoveryCompleteResult} */ (
+    await postRecovery('/recovery/complete', input, token)
+  )
+}
+
+/**
+ * @import { EndedSession } from '~/src/server/oidc/backchannel-logout.js'
  * @import { PurposeType } from '~/src/server/common/constants/purposes.js'
  */

@@ -5,7 +5,10 @@ import Joi from 'joi'
 import { errors } from 'oidc-provider'
 
 import { config } from '~/src/config/index.js'
-import { sessionNames } from '~/src/server/common/constants/session-names.js'
+import {
+  SESSION_KEY_REGISTRATION_PHONE,
+  sessionNames
+} from '~/src/server/common/constants/session-names.js'
 import {
   formatDuration,
   formatHoursUntil
@@ -18,6 +21,11 @@ import {
 } from '~/src/server/i18n/index.js'
 import { signinFormCsp } from '~/src/server/plugins/blankie.js'
 import * as accountService from '~/src/server/services/account-service.js'
+import {
+  forgetInteractionReturn,
+  rememberInteractionReturn,
+  takeExpiredInteractionReturn
+} from '~/src/server/services/interaction-return.js'
 import {
   INVALID_CODE_CONSUMED_OR_EXPIRED,
   INVALID_EMAIL,
@@ -36,10 +44,10 @@ const INTERACTION_TTL_SECONDS = config.get('oidc.ttl.interaction')
 // account, taken from the setting that ends the provider session
 const SESSION_TTL_SECONDS = config.get('oidc.ttl.session')
 
-const uidParams = Joi.object({ uid: Joi.string().required() })
+export const uidParams = Joi.object({ uid: Joi.string().required() })
 const emailQuery = Joi.object({ resend: Joi.boolean().optional() })
 const languageSchema = Joi.string().valid(EN_GB, CY).optional()
-const querySchema = Joi.object()
+export const querySchema = Joi.object()
   .keys({ language: languageSchema })
   .unknown(true)
 
@@ -65,7 +73,7 @@ export function formPayload(field) {
  * @param { object | undefined } model
  * @returns {ResponseObject}
  */
-function addTitleFlagToViewModel(h, viewName, model) {
+export function addTitleFlagToViewModel(h, viewName, model) {
   return h.view(viewName, { ...model, isSignIn: true })
 }
 
@@ -79,8 +87,10 @@ function addTitleFlagToViewModel(h, viewName, model) {
  * refuses to start if one is missing it (see assertInteractionRoutesGated
  * below).
  *
- * If the sign-in has expired or the cookie is missing, the user sees the
- * timed-out page. Any other failure becomes a 500 error page.
+ * If the sign-in has expired or the cookie is missing, the user is sent back
+ * to the client, which starts a new sign-in. When the session does not say
+ * which client the sign-in came from, the user sees the timed-out page. Any
+ * other failure becomes a 500 error page.
  * @param {Request<any>} request
  * @param {ResponseToolkit<any>} h
  */
@@ -100,9 +110,22 @@ export async function requireInteraction(request, h) {
     // The user is already signed in when the interaction only asks for consent
     setUserId(details.session?.accountId)
 
+    rememberInteractionReturn(request.yar, details)
+
     return details
   } catch (err) {
     if (err instanceof errors.SessionNotFound) {
+      // The uid in the address is the only link to the deleted interaction.
+      // A uid that this session never saw finds nothing.
+      const expiredReturn = takeExpiredInteractionReturn(
+        request.yar,
+        String(request.params.uid)
+      )
+
+      if (expiredReturn) {
+        return h.redirect(expiredReturn).takeover()
+      }
+
       return addTitleFlagToViewModel(h, 'interaction/timed-out', {
         interactionDuration: formatDuration(
           INTERACTION_TTL_SECONDS,
@@ -117,12 +140,12 @@ export async function requireInteraction(request, h) {
 }
 
 /** The pre entry every /interaction route must carry */
-const GATE = {
+export const GATE = {
   method: requireInteraction,
   assign: /** @type {const} */ ('details')
 }
 
-const commonOptions = {
+export const commonOptions = {
   validate: { params: uidParams, query: querySchema },
   plugins: { blankie: signinFormCsp },
   pre: [GATE]
@@ -173,20 +196,42 @@ export function assertInteractionRoutesGated(server) {
 }
 
 /**
+ * Forgets where a finished interaction came from, so that a page of the
+ * finished sign-in, reached with Back, shows the timed-out page and does not
+ * start another sign-in. The provider writes the response itself and the
+ * handler returns h.abandon, so hapi skips onPreResponse, where yar saves the
+ * session. The session is therefore saved here, which also saves any other
+ * change the handler made to it.
+ * @param {Request<any>} request
+ * @param {ResponseToolkit<any>} h
+ * @param {string} uid
+ */
+async function forgetFinishedInteraction(request, h, uid) {
+  forgetInteractionReturn(request.yar, uid)
+  await request.yar.commit(h)
+}
+
+/**
  * Completes the OIDC interaction with a signed-in account. The provider
  * writes the resume redirect straight to the socket, so the handler must
  * return h.abandon.
+ *
+ * The provider puts `amr` in the ID token of this sign-in. Each sign-in
+ * replaces it, so a sign-in with none gives an ID token with none.
  * @param {Request<any>} request
  * @param {ResponseToolkit<any>} h
  * @param {string} accountId
+ * @param {string[]} [amr] - how the user authenticated (see ACCOUNT_RECOVERY_AMR)
  */
-async function finishLogin(request, h, accountId) {
+export async function finishLogin(request, h, accountId, amr) {
   setUserId(accountId)
+
+  await forgetFinishedInteraction(request, h, request.pre.details.uid)
 
   await request.server.app.oidcProvider.interactionFinished(
     request.raw.req,
     request.raw.res,
-    { login: { accountId } },
+    { login: { accountId, ...(amr && { amr }) } },
     { mergeWithLastSubmission: false }
   )
   return h.abandon
@@ -347,6 +392,7 @@ export default /** @type {ServerRoute[]} */ (
           // half was submitted in the earlier step and merges in via
           // mergeWithLastSubmission.
           const grantId = await saveConsentGrant(provider, details)
+          await forgetFinishedInteraction(request, h, details.uid)
           await provider.interactionFinished(
             request.raw.req,
             request.raw.res,
@@ -569,8 +615,17 @@ export default /** @type {ServerRoute[]} */ (
       path: '/interaction/{uid}/phone',
       options: commonOptions,
       handler(request, h) {
+        const { uid } = request.pre.details
+        const registration =
+          /** @type {{ uid: string, phone: string } | null} */ (
+            request.yar.get(SESSION_KEY_REGISTRATION_PHONE)
+          )
+
         return addTitleFlagToViewModel(h, 'interaction/phone', {
-          uid: request.pre.details.uid
+          uid,
+          // the number typed on the recovery page, when the user chose to
+          // create a new sign-in with it
+          phone: registration?.uid === uid ? registration.phone : undefined
         })
       }
     }),
@@ -598,6 +653,7 @@ export default /** @type {ServerRoute[]} */ (
         const result = await signinService.submitPhone(details.uid, phone)
 
         if (result.outcome === SIGNED_IN) {
+          request.yar.clear(SESSION_KEY_REGISTRATION_PHONE)
           return finishLogin(request, h, result.accountId)
         }
         if (result.outcome === INVALID_PHONE) {
