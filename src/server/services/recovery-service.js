@@ -10,6 +10,7 @@ import {
   INVALID_CODE,
   INVALID_CODE_CONSUMED_OR_EXPIRED,
   INVALID_CODE_FORMAT,
+  INVALID_EMAIL,
   INVALID_PHONE,
   LOCKED_OUT,
   NOT_MATCHED,
@@ -104,6 +105,46 @@ function codeErrorKeyFor(status) {
 }
 
 /**
+ * Checks the email address and phone number entered on the first page and
+ * returns an error for each field that fails, in page order.
+ *
+ * The phone number format is checked here only when the email address has
+ * an error. In that case the first recovery step cannot run, so the API's
+ * phone check is called on its own to report both errors together. When the
+ * email address is valid, a phone number that is present is not checked
+ * here: the first recovery step checks its format.
+ * @param {string} email - the email address, trimmed
+ * @param {string} phone - the phone number, trimmed
+ * @returns {Promise<FieldError[]>} the field errors; empty when the first
+ *   recovery step can be called
+ */
+async function detailsErrors(email, phone) {
+  /** @type {FieldError[]} */
+  const errors = []
+
+  const emailError = emailErrorKey(email, 'common.emailAddressRequired')
+  if (emailError) {
+    errors.push({ field: 'email', errorKey: emailError })
+  }
+
+  if (!phone) {
+    errors.push({ field: 'phone', errorKey: 'common.phoneNumberRequired' })
+  } else if (emailError) {
+    const check = await identityApi.checkRecoveryPhone(
+      { phone },
+      await getServiceToken()
+    )
+    if (check.status === INVALID_PHONE) {
+      errors.push({ field: 'phone', errorKey: 'common.phoneNumberFormatError' })
+    }
+  } else {
+    /* Nothing to do here */
+  }
+
+  return errors
+}
+
+/**
  * First page: checks both fields, then asks the API to send a code to the
  * phone number. Both fields are checked together, so the error summary
  * lists every error. The phone number format is checked by the API: by its
@@ -118,27 +159,7 @@ export async function submitDetails(uid, fields, options) {
   const email = (fields.email ?? '').trim()
   const phone = (fields.phone ?? '').trim()
 
-  /** @type {FieldError[]} */
-  const errors = []
-
-  const emailError = emailErrorKey(email, 'common.emailAddressRequired')
-  if (emailError) {
-    errors.push({ field: 'email', errorKey: emailError })
-  }
-  if (!phone) {
-    errors.push({ field: 'phone', errorKey: 'common.phoneNumberRequired' })
-  } else if (emailError) {
-    // the first recovery step needs a valid email address, so the phone
-    // number is checked on its own to list both errors together
-    const check = await identityApi.checkRecoveryPhone(
-      { phone },
-      await getServiceToken()
-    )
-    if (check.status === INVALID_PHONE) {
-      errors.push({ field: 'phone', errorKey: 'common.phoneNumberFormatError' })
-    }
-  }
-
+  const errors = await detailsErrors(email, phone)
   if (errors.length) {
     return { outcome: 'invalid', email, phone, errors }
   }
@@ -238,7 +259,7 @@ export async function submitNewEmail(uid, email, options) {
   const errorKey = emailErrorKey(trimmed, 'recovery.newEmail.required')
 
   if (errorKey) {
-    return { outcome: 'invalid-email', email: trimmed, errorKey }
+    return { outcome: INVALID_EMAIL, email: trimmed, errorKey }
   }
 
   const result = await identityApi.requestRecoveryEmail(
@@ -248,7 +269,7 @@ export async function submitNewEmail(uid, email, options) {
 
   if (result.status === SAME_AS_CURRENT || result.status === ALREADY_IN_USE) {
     return {
-      outcome: 'invalid-email',
+      outcome: INVALID_EMAIL,
       email: trimmed,
       errorKey: newEmailErrorKey(result.status)
     }
@@ -310,7 +331,7 @@ export async function submitEmailCode(uid, code, language) {
   if (result.status === SAME_AS_CURRENT || result.status === ALREADY_IN_USE) {
     // Another account started to use the address after the code was sent
     return {
-      outcome: 'invalid-email',
+      outcome: INVALID_EMAIL,
       errorKey: newEmailErrorKey(result.status)
     }
   }

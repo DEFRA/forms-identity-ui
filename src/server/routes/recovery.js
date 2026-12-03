@@ -22,6 +22,7 @@ import {
 import {
   CODE_SENT,
   INVALID_CODE_CONSUMED_OR_EXPIRED,
+  INVALID_EMAIL,
   LOCKED_OUT,
   NOT_MATCHED,
   SIGNED_IN,
@@ -452,7 +453,7 @@ export default /** @type {ServerRoute[]} */ (
         if (result.outcome === LOCKED_OUT) {
           return lockedOutView(request, h, result.lockedUntil)
         }
-        if (result.outcome === 'invalid-email') {
+        if (result.outcome === INVALID_EMAIL) {
           return newEmailView(h, uid, {
             email: result.email,
             errorKey: result.errorKey
@@ -509,7 +510,7 @@ export default /** @type {ServerRoute[]} */ (
         if (result.outcome === INVALID_CODE_CONSUMED_OR_EXPIRED) {
           return h.redirect(pagePath(uid, PAGE.checkNewEmailExpired))
         }
-        if (result.outcome === 'invalid-email') {
+        if (result.outcome === INVALID_EMAIL) {
           // the new address was taken by another sign-in after the code was
           // sent, so the user must choose another one
           return newEmailView(h, uid, { errorKey: result.errorKey })
