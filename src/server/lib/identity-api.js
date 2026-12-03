@@ -292,9 +292,9 @@ async function postRecovery(path, { uid, ...rest }, token) {
  * @param {string} token
  * @returns {Promise<RecoveryRequestResult>}
  */
-export async function startRecovery(input, token) {
-  return /** @type {RecoveryRequestResult} */ (
-    await postRecovery('/recovery/start', input, token)
+export function startRecovery(input, token) {
+  return /** @type {Promise<RecoveryRequestResult>} */ (
+    postRecovery('/recovery/start', input, token)
   )
 }
 
@@ -320,9 +320,9 @@ export async function checkRecoveryPhone({ phone }, token) {
  * @param {string} token
  * @returns {Promise<RecoveryRequestResult>}
  */
-export async function resendRecoveryPhoneCode(input, token) {
-  return /** @type {RecoveryRequestResult} */ (
-    await postRecovery('/recovery/phone/resend', input, token)
+export function resendRecoveryPhoneCode(input, token) {
+  return /** @type {Promise<RecoveryRequestResult>} */ (
+    postRecovery('/recovery/phone/resend', input, token)
   )
 }
 
@@ -332,9 +332,9 @@ export async function resendRecoveryPhoneCode(input, token) {
  * @param {string} token
  * @returns {Promise<RecoveryVerifyResult>}
  */
-export async function verifyRecoveryPhone(input, token) {
-  return /** @type {RecoveryVerifyResult} */ (
-    await postRecovery('/recovery/phone/verify', input, token)
+export function verifyRecoveryPhone(input, token) {
+  return /** @type {Promise<RecoveryVerifyResult>} */ (
+    postRecovery('/recovery/phone/verify', input, token)
   )
 }
 
@@ -344,9 +344,9 @@ export async function verifyRecoveryPhone(input, token) {
  * @param {string} token
  * @returns {Promise<RecoveryEmailResult>}
  */
-export async function requestRecoveryEmail(input, token) {
-  return /** @type {RecoveryEmailResult} */ (
-    await postRecovery('/recovery/email', input, token)
+export function requestRecoveryEmail(input, token) {
+  return /** @type {Promise<RecoveryEmailResult>} */ (
+    postRecovery('/recovery/email', input, token)
   )
 }
 
@@ -356,9 +356,9 @@ export async function requestRecoveryEmail(input, token) {
  * @param {string} token
  * @returns {Promise<RecoveryEmailResult>}
  */
-export async function resendRecoveryEmailCode(input, token) {
-  return /** @type {RecoveryEmailResult} */ (
-    await postRecovery('/recovery/email/resend', input, token)
+export function resendRecoveryEmailCode(input, token) {
+  return /** @type {Promise<RecoveryEmailResult>} */ (
+    postRecovery('/recovery/email/resend', input, token)
   )
 }
 
@@ -371,9 +371,9 @@ export async function resendRecoveryEmailCode(input, token) {
  * @param {string} token
  * @returns {Promise<RecoveryCompleteResult>}
  */
-export async function completeRecovery(input, token) {
-  return /** @type {RecoveryCompleteResult} */ (
-    await postRecovery('/recovery/complete', input, token)
+export function completeRecovery(input, token) {
+  return /** @type {Promise<RecoveryCompleteResult>} */ (
+    postRecovery('/recovery/complete', input, token)
   )
 }
 
