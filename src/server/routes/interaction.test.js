@@ -161,6 +161,132 @@ describe('interaction pages', () => {
     expect($heading).toBeInTheDocument()
   })
 
+  describe('when the interaction has expired', () => {
+    const CALLBACK = 'http://localhost:3009/auth/callback'
+
+    beforeEach(() => {
+      detailsSpy.mockResolvedValue(
+        /** @type {never} */ ({
+          uid: 'uid-1',
+          prompt: { name: 'login' },
+          params: { redirect_uri: CALLBACK, state: 'state-1' },
+          session: undefined
+        })
+      )
+    })
+
+    /**
+     * Opens a page of the interaction while it is live, so that the session
+     * remembers it, and then ends the interaction
+     * @param {string} url
+     */
+    async function openThenExpire(url) {
+      const opened = await getWithCrumb(url)
+
+      detailsSpy.mockRejectedValue(
+        new errors.SessionNotFound('session not found')
+      )
+
+      return opened
+    }
+
+    it('GET sends the user back to the client with an error response', async () => {
+      const { cookie } = await openThenExpire('/interaction/uid-1/email')
+
+      const res = await server.inject({
+        method: 'GET',
+        url: '/interaction/uid-1/recover/cant-access',
+        headers: { cookie }
+      })
+
+      expect(res.statusCode).toBe(302)
+      const location = new URL(String(res.headers.location))
+      expect(location.origin + location.pathname).toBe(CALLBACK)
+      expect(Object.fromEntries(location.searchParams)).toEqual({
+        error: 'login_required',
+        error_description: 'The sign-in interaction has expired',
+        state: 'state-1',
+        iss: 'http://localhost:3011'
+      })
+    })
+
+    it('POST sends the user back to the client with an error response', async () => {
+      const { cookie, crumb } = await openThenExpire(
+        '/interaction/uid-1/recover/cant-access'
+      )
+
+      const res = await server.inject({
+        method: 'POST',
+        url: '/interaction/uid-1/recover/cant-access',
+        headers: { cookie },
+        payload: { crumb, email: 'a@b.com', phone: '07700900123' }
+      })
+
+      expect(res.statusCode).toBe(302)
+      expect(String(res.headers.location)).toContain(
+        `${CALLBACK}?error=login_required`
+      )
+    })
+
+    it('GET shows the timed-out page once the user has been sent back', async () => {
+      const { cookie } = await openThenExpire('/interaction/uid-1/email')
+
+      const first = await server.inject({
+        method: 'GET',
+        url: '/interaction/uid-1/email',
+        headers: { cookie }
+      })
+
+      const res = await server.inject({
+        method: 'GET',
+        url: '/interaction/uid-1/email',
+        headers: { cookie: withSetCookies(cookie, first) }
+      })
+
+      expect(first.statusCode).toBe(302)
+      expect(res.statusCode).toBe(410)
+    })
+
+    it('GET shows the timed-out page for an interaction this session did not open', async () => {
+      const { cookie } = await openThenExpire('/interaction/uid-1/email')
+
+      const res = await server.inject({
+        method: 'GET',
+        url: '/interaction/uid-2/email',
+        headers: { cookie }
+      })
+
+      expect(res.statusCode).toBe(410)
+    })
+
+    it('GET shows the timed-out page for an interaction that finished signing in', async () => {
+      jest
+        .mocked(identityApi.verifyOtp)
+        .mockResolvedValue({ status: 'signed-in', accountId: 'acc-1' })
+      const { crumb, cookie } = await getWithCrumb('/interaction/uid-1/code')
+
+      await server.inject({
+        method: 'POST',
+        url: '/interaction/uid-1/code',
+        headers: { cookie },
+        payload: { crumb, code: '123456' }
+      })
+
+      detailsSpy.mockRejectedValue(
+        new errors.SessionNotFound('session not found')
+      )
+
+      const res = await server.inject({
+        method: 'GET',
+        url: '/interaction/uid-1/code',
+        headers: { cookie }
+      })
+
+      expect(finishedSpy).toHaveBeenCalled()
+      expect(res.statusCode).toBe(410)
+    })
+  })
+
   it('GET surfaces a 500, not a timeout, when the interaction lookup fails', async () => {
     detailsSpy.mockRejectedValue(new Error('persistence tier unreachable'))
 

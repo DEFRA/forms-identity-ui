@@ -3,6 +3,7 @@ import Joi from 'joi'
 import { PURPOSE } from '~/src/server/common/constants/purposes.js'
 import { sessionNames } from '~/src/server/common/constants/session-names.js'
 import { formatHoursUntil } from '~/src/server/common/helpers/duration.js'
+import { getPhoneEndDigits } from '~/src/server/common/helpers/phone.js'
 import { getLanguage } from '~/src/server/i18n/index.js'
 import {
   ACCOUNT_PATH,
@@ -10,7 +11,6 @@ import {
   codeErrorKey,
   flashResendIfRequested,
   getOtp,
-  getPhoneEndDigits,
   getSessionUid,
   otpMissing,
   otpVerified,

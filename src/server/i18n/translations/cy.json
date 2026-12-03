@@ -127,7 +127,8 @@
       ]
     },
     "email": {
-      "title": "Rhowch eich cyfeiriad e-bost"
+      "title": "Rhowch eich cyfeiriad e-bost",
+      "cantAccessLink": "Ni allaf gael mynediad at fy e-bost"
     },
     "code": {
       "sentTo": "Rydym wedi anfon e-bost at: [[email]]",
@@ -190,5 +191,47 @@
     "body": "Os byddwch yn allgofnodi, bydd angen i chi fewngofnodi eto gan ddefnyddio’ch cyfeiriad e-bost a’ch cod diogelwch.",
     "button": "Allgofnodi",
     "cancel": "Canslo"
+  },
+  "recovery": {
+    "cantAccess": {
+      "caption": "Ni allaf gael mynediad at fy e-bost",
+      "title": "Rhowch y manylion a ddefnyddioch i fewngofnodi",
+      "body": "Os yw eich manylion yn cyfateb, byddwn yn anfon cod diogelwch i'ch rhif ffôn symudol fel y gallwch newid eich cyfeiriad e-bost.",
+      "emailLabel": "Cyfeiriad e-bost"
+    },
+    "noMatch": {
+      "title": "Nid oeddem yn gallu dod o hyd i fewngofnod ar gyfer y manylion hyn",
+      "body": "Nid oes mewngofnod sy’n defnyddio’r cyfeiriad e-bost hwn a’r rhif ffôn symudol hwn gyda’i gilydd.",
+      "phoneShared": "Gellir defnyddio rhif ffôn symudol ar gyfer mwy nag un mewngofnod, felly rydym yn gwirio’r cyfeiriad e-bost a’r rhif ffôn symudol gyda’i gilydd.",
+      "tryAgain": "Rhowch gyfeiriad e-bost neu rif ffôn symudol gwahanol",
+      "registerTitle": "Creu mewngofnod newydd",
+      "registerBody": "Os nad ydych wedi mewngofnodi o’r blaen, gallwch greu mewngofnod newydd. Bydd angen i chi roi cyfeiriad e-bost y gallwch ei ddefnyddio. Byddwn yn anfon cod diogelwch ato i’w gadarnhau.",
+      "registerButton": "Creu mewngofnod newydd"
+    },
+    "checkPhone": {
+      "body": "Os yw eich manylion yn cyfateb, rydym wedi anfon neges destun atoch.",
+      "inset": "Os yw eich manylion yn cyfateb, rydym wedi anfon cod diogelwch at eich rhif ffôn symudol sy'n gorffen â",
+      "problemsDetails": {
+        "body": "Gallwn <a class=\"govuk-link govuk-link--no-visited-state\" href=\"./get-security-code\">anfon y cod diogelwch eto</a> os nad yw'r cod diogelwch yn gweithio neu os na chawsoch ef."
+      }
+    },
+    "getSecurityCode": {
+      "arrivalInfo": "Gall gymryd ychydig funudau i gyrraedd."
+    },
+    "newEmail": {
+      "body": "Byddwn yn anfon cod diogelwch i'r cyfeiriad e-bost hwn i'w gadarnhau.",
+      "label": "Cyfeiriad e-bost newydd",
+      "required": "Rhowch eich cyfeiriad e-bost newydd"
+    },
+    "checkNewEmail": {
+      "codeInfo": "Mae'r e-bost yn cynnwys cod diogelwch 6 digid.",
+      "expiryInfo": "Bydd y cod diogelwch yn dod i ben ar ôl 15 munud.",
+      "problemsDetails": {
+        "body": "Gallwn <button type=\"submit\" form=\"recover-resend\" class=\"govuk-link govuk-link--no-visited-state app-link-button\">anfon y cod diogelwch eto</button> neu gallwch <a class=\"govuk-link govuk-link--no-visited-state\" href=\"./new-email\">ddefnyddio cyfeiriad e-bost gwahanol</a>."
+      }
+    },
+    "codeExpired": {
+      "sentToPhone": "Os oedd eich manylion yn cyfateb, anfonwyd y cod diogelwch i'ch rhif ffôn symudol sy'n gorffen â"
+    }
   }
 }

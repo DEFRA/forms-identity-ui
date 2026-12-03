@@ -15,3 +15,13 @@
   margin-top: 12px;
   margin-right: 5px;
 }
+
+// A form button that looks like a link, for a link in running text that
+// sends something (it posts a form, so it is protected by the crumb)
+.app-link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}

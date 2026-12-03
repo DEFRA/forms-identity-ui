@@ -298,7 +298,10 @@ export function buildProviderConfig(adapter) {
       }
     },
     ttl: TTL_SECONDS,
-    claims: { openid: ['sub'], email: ['email'] },
+    // The provider puts `amr` in an ID token only when a scope lists it. It
+    // is set only for a sign-in that went through account recovery (see
+    // ACCOUNT_RECOVERY_AMR), and the client needs it to say so.
+    claims: { openid: ['sub', 'amr'], email: ['email'] },
     extraTokenClaims,
     async findAccount(_ctx, id) {
       setUserId(id)

@@ -7,7 +7,8 @@ import {
   healthRoute,
   homeRoute,
   interactionRoutes,
-  publicRoutes
+  publicRoutes,
+  recoveryRoutes
 } from '~/src/server/routes/index.js'
 import { assertInteractionRoutesGated } from '~/src/server/routes/interaction.js'
 
@@ -18,7 +19,8 @@ const routes = [
   ...accountRoutes,
   ...accountChangeEmailRoutes,
   ...accountChangePhoneRoutes,
-  ...interactionRoutes
+  ...interactionRoutes,
+  ...recoveryRoutes
 ]
 
 /**

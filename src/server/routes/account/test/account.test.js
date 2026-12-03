@@ -1,11 +1,11 @@
 import { PURPOSE } from '~/src/server/common/constants/purposes.js'
+import { getPhoneEndDigits } from '~/src/server/common/helpers/phone.js'
 import { createServer } from '~/src/server/index.js'
 import * as identityApi from '~/src/server/lib/identity-api.js'
 import { getServiceToken } from '~/src/server/lib/service-token.js'
 import {
   codeErrorKey,
   flashResendIfRequested,
-  getPhoneEndDigits,
   otpMissing,
   otpVerified
 } from '~/src/server/routes/account/account.js'

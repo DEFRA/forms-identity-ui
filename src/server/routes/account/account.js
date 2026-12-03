@@ -8,6 +8,7 @@ import { CY, EN_GB } from '~/src/server/constants.js'
 import { getLanguage, setLanguage } from '~/src/server/i18n/index.js'
 import * as identityApi from '~/src/server/lib/identity-api.js'
 import { getServiceToken } from '~/src/server/lib/service-token.js'
+import { sendBackchannelLogout } from '~/src/server/oidc/backchannel-logout.js'
 import { requiredSignInAuthOptions } from '~/src/server/routes/account-sign-in.js'
 import { formPayload } from '~/src/server/routes/interaction.js'
 import * as accountService from '~/src/server/services/account-service.js'
@@ -78,27 +79,14 @@ async function notifyClientsOfLogout(request, provider, session) {
     return
   }
 
-  await Promise.all(
-    Object.keys(session.authorizations ?? {}).map(async (clientId) => {
-      try {
-        // `backchannelLogout` is on the client but missing from its types
-        const client = /** @type {BackchannelClient | undefined} */ (
-          await provider.Client.find(clientId)
-        )
-
-        const sid = session.sidFor(clientId)
-
-        if (client?.backchannelLogoutUri && sid) {
-          await client.backchannelLogout(accountId, sid)
-        }
-      } catch (error) {
-        request.logger.error(
-          error,
-          `Failed to send back-channel logout to ${clientId} after account deletion`
-        )
-      }
-    })
+  const sessions = Object.keys(session.authorizations ?? {}).flatMap(
+    (clientId) => {
+      const sid = session.sidFor(clientId)
+      return sid ? [{ clientId, sid }] : []
+    }
   )
+
+  await sendBackchannelLogout(request, provider, accountId, sessions)
 }
 
 /**
@@ -139,15 +127,6 @@ async function logoutAndRevokeGrants(request, uid) {
       'Failed to revoke grants or end the session after account deletion'
     )
   }
-}
-
-/**
- * Gets last 4 digits of phone number
- * @param {string} phone
- * @returns {string}
- */
-export function getPhoneEndDigits(phone) {
-  return phone.substring(phone.length - 4)
 }
 
 /**
@@ -445,6 +424,5 @@ export default /** @type {ServerRoute[]} */ (
  * @import { PurposeType } from '~/src/server/common/constants/purposes.js'
  * @import { Account } from '~/src/server/types.js'
  * @import { Provider } from 'oidc-provider'
- * @typedef {{ backchannelLogoutUri?: string, backchannelLogout: (sub: string, sid: string) => Promise<void> }} BackchannelClient
  * @typedef {NonNullable<Awaited<ReturnType<Provider['Session']['findByUid']>>>} Session
  */

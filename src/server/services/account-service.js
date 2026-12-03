@@ -46,9 +46,13 @@ export async function submitCode(uid, code, purpose, accountId) {
  * Changes the email address on the account based on the email that was verified from the OTP
  * @param {string} uid
  * @param {string} accountId
+ * @param {string} language - the language of the email sent to the previous address
  */
-export async function changeEmailAddress(uid, accountId) {
-  return identityApi.updateEmail({ uid, accountId }, await getServiceToken())
+export async function changeEmailAddress(uid, accountId, language) {
+  return identityApi.updateEmail(
+    { uid, accountId, language },
+    await getServiceToken()
+  )
 }
 
 /**

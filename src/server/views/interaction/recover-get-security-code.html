@@ -1,0 +1,22 @@
+{% extends "layouts/page.html" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% set pageTitle = t('otp.getCode') %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h1 class="govuk-heading-l">{{ t('otp.getCode') }}</h1>
+
+      <p class="govuk-body">{{ t('otp.sendToPhone') }} <strong>{{ phoneEndDigits }}</strong></p>
+      <p class="govuk-body">{{ t('otp.requestLimitInfo') }}</p>
+      <p class="govuk-body">{{ t('recovery.getSecurityCode.arrivalInfo') }}</p>
+
+      <form method="post" action="/interaction/{{ uid }}/recover/get-security-code" novalidate>
+        <input type="hidden" name="crumb" value="{{ crumb }}">
+        {{ govukButton({ text: t('otp.getCode') }) }}
+      </form>
+    </div>
+  </div>
+{% endblock %}
