@@ -1,7 +1,7 @@
 import Joi from 'joi'
 
-import { ACCOUNT_RECOVERY_AMR } from '~/src/server/common/constants/authentication-methods.js'
 import {
+  SESSION_KEY_RECOVERED_ACCOUNT,
   SESSION_KEY_REGISTRATION_PHONE,
   sessionNames
 } from '~/src/server/common/constants/session-names.js'
@@ -19,6 +19,7 @@ import {
   querySchema,
   uidParams
 } from '~/src/server/routes/interaction.js'
+import * as accountService from '~/src/server/services/account-service.js'
 import {
   CODE_SENT,
   INVALID_CODE_CONSUMED_OR_EXPIRED,
@@ -43,7 +44,8 @@ const PAGE = /** @type {const} */ ({
   newEmail: 'recover/new-email',
   checkNewEmail: 'recover/check-new-email',
   checkNewEmailExpired: 'recover/check-new-email/expired',
-  checkNewEmailResend: 'recover/check-new-email/resend'
+  checkNewEmailResend: 'recover/check-new-email/resend',
+  emailChanged: 'recover/email-changed'
 })
 
 /**
@@ -176,6 +178,21 @@ function newEmailView(h, uid, extra = {}) {
   })
 }
 
+/**
+ * The account whose email address this interaction changed, or null. It is
+ * kept in the session when the last code is checked, so it never comes from
+ * the browser.
+ * @param {Request<any>} request
+ * @param {string} uid
+ */
+function getRecoveredAccountId(request, uid) {
+  const recovered = /** @type {{ uid: string, accountId: string } | null} */ (
+    request.yar.get(SESSION_KEY_RECOVERED_ACCOUNT)
+  )
+
+  return recovered?.uid === uid ? recovered.accountId : null
+}
+
 /* eslint-enable jsdoc/reject-any-type */
 
 /**
@@ -210,8 +227,9 @@ async function getEmailStep(uid) {
 /**
  * Account recovery pages for a user who cannot access the email address on
  * their sign-in ("I can't access my email"). The user proves they hold the
- * phone number on the account, gives a new email address, proves they hold
- * that too, and is then signed in with the email address changed.
+ * phone number on the account, gives a new email address and proves they
+ * hold that too. A page then confirms the new email address, and its button
+ * signs the user in and returns them to the client.
  *
  * When the email address and phone number do not match an account, the
  * first step shows a page that says so. From there the user can enter
@@ -473,7 +491,16 @@ export default /** @type {ServerRoute[]} */ (
         const otp = await getEmailStep(uid)
 
         if (!otp) {
-          return h.redirect(pagePath(uid, PAGE.cantAccess))
+          // Back from the page that confirms the change returns to it, as
+          // the code has been used
+          return h.redirect(
+            pagePath(
+              uid,
+              getRecoveredAccountId(request, uid)
+                ? PAGE.emailChanged
+                : PAGE.cantAccess
+            )
+          )
         }
 
         return checkNewEmailView(h, uid, otp.target, {
@@ -503,9 +530,13 @@ export default /** @type {ServerRoute[]} */ (
             result.accountId,
             result.endedSessions
           )
-          // the client is told, in the signed ID token, that the email
-          // address has changed
-          return finishLogin(request, h, result.accountId, ACCOUNT_RECOVERY_AMR)
+          // the user is signed in from the page that confirms the change
+          request.yar.set(SESSION_KEY_RECOVERED_ACCOUNT, {
+            uid,
+            accountId: result.accountId
+          })
+
+          return h.redirect(pagePath(uid, PAGE.emailChanged))
         }
         if (result.outcome === INVALID_CODE_CONSUMED_OR_EXPIRED) {
           return h.redirect(pagePath(uid, PAGE.checkNewEmailExpired))
@@ -569,6 +600,47 @@ export default /** @type {ServerRoute[]} */ (
 
         request.yar.flash(sessionNames.codeResendSuccessNotification, true)
         return h.redirect(pagePath(uid, PAGE.checkNewEmail))
+      }
+    }),
+    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    ({
+      method: 'GET',
+      path: `/interaction/{uid}/${PAGE.emailChanged}`,
+      options: commonOptions,
+      async handler(request, h) {
+        const { uid } = request.pre.details
+        const accountId = getRecoveredAccountId(request, uid)
+        const account = accountId
+          ? await accountService.getAccount(accountId)
+          : null
+
+        if (!account) {
+          return h.redirect(pagePath(uid, PAGE.cantAccess))
+        }
+
+        return addTitleFlagToViewModel(h, 'interaction/recover-email-changed', {
+          uid,
+          email: account.email
+        })
+      }
+    }),
+    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    ({
+      method: 'POST',
+      path: `/interaction/{uid}/${PAGE.emailChanged}`,
+      options: postOptions(crumbPayload),
+      handler(request, h) {
+        const { uid } = request.pre.details
+        const accountId = getRecoveredAccountId(request, uid)
+
+        if (!accountId) {
+          return h.redirect(pagePath(uid, PAGE.cantAccess))
+        }
+
+        // finishLogin saves the session
+        request.yar.clear(SESSION_KEY_RECOVERED_ACCOUNT)
+
+        return finishLogin(request, h, accountId)
       }
     })
   ])

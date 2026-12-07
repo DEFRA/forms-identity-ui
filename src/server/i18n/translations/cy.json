@@ -232,6 +232,12 @@
     },
     "codeExpired": {
       "sentToPhone": "Os oedd eich manylion yn cyfateb, anfonwyd y cod diogelwch i'ch rhif ffôn symudol sy'n gorffen â"
+    },
+    "emailChanged": {
+      "title": "Mae eich cyfeiriad e-bost wedi’i newid",
+      "body": "Eich cyfeiriad e-bost newydd yw",
+      "info": "Defnyddiwch y cyfeiriad e-bost hwn y tro nesaf y byddwch yn mewngofnodi.",
+      "button": "Dychwelyd i’r ffurflen"
     }
   }
 }

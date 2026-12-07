@@ -5,6 +5,7 @@ import { getServiceToken } from '~/src/server/lib/service-token.js'
 import { renderResponse } from '~/test/helpers/component-helpers.js'
 
 jest.mock('~/src/server/lib/identity-api.js', () => ({
+  getAccount: jest.fn(),
   getOtp: jest.fn(),
   requestOtpViaEmail: jest.fn(),
   startRecovery: jest.fn(),
@@ -151,6 +152,24 @@ describe('account recovery pages', () => {
       payload: { crumb, ...fields }
     })
     return { ...rendered, cookie: cookiesFrom(rendered.response, cookie) }
+  }
+
+  /**
+   * Completes the recovery for account acc-1 and returns the cookies of the
+   * session that holds it
+   */
+  async function changeEmailAddress() {
+    jest
+      .mocked(identityApi.completeRecovery)
+      .mockResolvedValueOnce({ status: 'signed-in', accountId: 'acc-1' })
+
+    const { response, cookie } = await postForm(`${BASE}/check-new-email`, {
+      code: '123456'
+    })
+
+    expect(response.headers.location).toBe(`${BASE}/email-changed`)
+
+    return cookie
   }
 
   /**
@@ -928,7 +947,7 @@ describe('account recovery pages', () => {
       expect(backLinkHref(container)).toBe(`${BASE}/new-email`)
     })
 
-    it('signs the user in when the code is correct', async () => {
+    it('goes on to the page that confirms the change when the code is correct', async () => {
       jest
         .mocked(identityApi.completeRecovery)
         .mockResolvedValueOnce({ status: 'signed-in', accountId: 'acc-1' })
@@ -938,14 +957,9 @@ describe('account recovery pages', () => {
       })
 
       expect(response.statusCode).toBe(302)
-      expect(response.headers.location).toBe('/auth/uid-1')
-      // the amr tells the client that the email address has changed
-      expect(finishedSpy).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.anything(),
-        { login: { accountId: 'acc-1', amr: ['sms', 'otp', 'recovery'] } },
-        expect.anything()
-      )
+      expect(response.headers.location).toBe(`${BASE}/email-changed`)
+      // the user is signed in from the page that confirms the change
+      expect(finishedSpy).not.toHaveBeenCalled()
       // the language of the email to the previous address
       expect(identityApi.completeRecovery).toHaveBeenCalledWith(
         { uid: 'uid-1', code: '123456', language: 'en-GB' },
@@ -977,10 +991,10 @@ describe('account recovery pages', () => {
         'acc-1',
         'sid-other'
       )
-      expect(finishedSpy).toHaveBeenCalled()
+      expect(response.headers.location).toBe(`${BASE}/email-changed`)
     })
 
-    it('still signs the user in when a client cannot be told', async () => {
+    it('still confirms the change when a client cannot be told', async () => {
       const client = {
         backchannelLogoutUri: 'https://runner/logout',
         backchannelLogout: jest
@@ -1001,8 +1015,22 @@ describe('account recovery pages', () => {
       })
 
       expect(response.statusCode).toBe(302)
-      expect(response.headers.location).toBe('/auth/uid-1')
+      expect(response.headers.location).toBe(`${BASE}/email-changed`)
       expect(client.backchannelLogout).toHaveBeenCalledTimes(1)
+    })
+
+    it('returns to the page that confirms the change when the code has been used', async () => {
+      const cookie = await changeEmailAddress()
+      givenRecords({ phone: { consumed: true }, email: { consumed: true } })
+
+      // the user selected Back on the page that confirms the change
+      const { response } = await renderResponse(server, {
+        method: 'GET',
+        url: `${BASE}/check-new-email`,
+        headers: { cookie }
+      })
+
+      expect(response.headers.location).toBe(`${BASE}/email-changed`)
     })
 
     it('asks for a code when none is entered', async () => {
@@ -1134,6 +1162,191 @@ describe('account recovery pages', () => {
           level: 1
         })
       ).toBeInTheDocument()
+    })
+  })
+
+  describe('your email address has been changed', () => {
+    beforeEach(() => {
+      jest
+        .mocked(identityApi.getAccount)
+        .mockResolvedValue({ id: 'acc-1', email: NEW_EMAIL })
+    })
+
+    /**
+     * The crumb in the form of the page that confirms the change
+     * @param {string} cookie
+     */
+    async function getPageCrumb(cookie) {
+      const page = await server.inject({
+        method: 'GET',
+        url: `${BASE}/email-changed`,
+        headers: { cookie }
+      })
+
+      return /name="crumb" value="([^"]+)"/.exec(page.payload)?.[1]
+    }
+
+    /**
+     * Selects "Return to form"
+     * @param {string} cookie
+     * @param {string | undefined} crumb
+     * @param {string} [base] - the recovery pages of the interaction
+     */
+    function returnToForm(cookie, crumb, base = BASE) {
+      return server.inject({
+        method: 'POST',
+        url: `${base}/email-changed`,
+        headers: { cookie },
+        payload: { crumb }
+      })
+    }
+
+    it('shows the new email address and a button to return to the form', async () => {
+      const cookie = await changeEmailAddress()
+
+      const { container, response } = await renderResponse(server, {
+        method: 'GET',
+        url: `${BASE}/email-changed`,
+        headers: { cookie }
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(
+        container.getByRole('heading', {
+          name: 'Your email address has been changed',
+          level: 1
+        })
+      ).toBeInTheDocument()
+      expect(container.getByText('Your new email address is')).toHaveClass(
+        'govuk-panel__body'
+      )
+      expect(container.getByText(NEW_EMAIL)).toBeInTheDocument()
+      expect(
+        container.getByRole('button', { name: 'Return to form' })
+      ).toBeInTheDocument()
+      expect(
+        container.queryByRole('link', { name: 'Back' })
+      ).not.toBeInTheDocument()
+      // the address comes from the account, not from what the user typed
+      expect(identityApi.getAccount).toHaveBeenCalledWith('acc-1', 'token-1')
+      // the user is not signed in until they select the button
+      expect(finishedSpy).not.toHaveBeenCalled()
+      // the button redirects through the provider to the client, and the
+      // form-action of this page governs the whole redirect chain
+      expect(
+        /form-action ([^;]*)/.exec(
+          String(response.headers['content-security-policy'])
+        )?.[1]
+      ).toContain('http://localhost:3009')
+    })
+
+    it('renders the page in Welsh', async () => {
+      const cookie = await changeEmailAddress()
+
+      const { container } = await renderResponse(server, {
+        method: 'GET',
+        url: `${BASE}/email-changed?language=cy`,
+        headers: { cookie }
+      })
+
+      expect(
+        container.getByRole('heading', {
+          name: 'Mae eich cyfeiriad e-bost wedi’i newid',
+          level: 1
+        })
+      ).toBeInTheDocument()
+      expect(container.getByText(NEW_EMAIL)).toBeInTheDocument()
+      expect(
+        container.getByRole('button', { name: 'Dychwelyd i’r ffurflen' })
+      ).toBeInTheDocument()
+    })
+
+    it('signs the user in and returns them to the client when they select the button', async () => {
+      const cookie = await changeEmailAddress()
+
+      const response = await returnToForm(cookie, await getPageCrumb(cookie))
+
+      expect(response.statusCode).toBe(302)
+      expect(response.headers.location).toBe('/auth/uid-1')
+      expect(finishedSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        { login: { accountId: 'acc-1' } },
+        expect.anything()
+      )
+    })
+
+    it('signs the user in once', async () => {
+      const cookie = await changeEmailAddress()
+      const crumb = await getPageCrumb(cookie)
+      const first = await returnToForm(cookie, crumb)
+      expect(first.headers.location).toBe('/auth/uid-1')
+      finishedSpy.mockClear()
+
+      const page = await server.inject({
+        method: 'GET',
+        url: `${BASE}/email-changed`,
+        headers: { cookie }
+      })
+      expect(page.headers.location).toBe(`${BASE}/cant-access`)
+
+      const again = await returnToForm(cookie, crumb)
+      expect(again.headers.location).toBe(`${BASE}/cant-access`)
+      expect(finishedSpy).not.toHaveBeenCalled()
+    })
+
+    it('starts again when the email address has not been changed', async () => {
+      const page = await server.inject({
+        method: 'GET',
+        url: `${BASE}/email-changed`
+      })
+      expect(page.headers.location).toBe(`${BASE}/cant-access`)
+      expect(identityApi.getAccount).not.toHaveBeenCalled()
+
+      const { response } = await postForm(`${BASE}/email-changed`)
+      expect(response.headers.location).toBe(`${BASE}/cant-access`)
+      expect(finishedSpy).not.toHaveBeenCalled()
+    })
+
+    it('starts again when the account has been deleted', async () => {
+      const cookie = await changeEmailAddress()
+      jest.mocked(identityApi.getAccount).mockResolvedValue(null)
+
+      const page = await server.inject({
+        method: 'GET',
+        url: `${BASE}/email-changed`,
+        headers: { cookie }
+      })
+
+      expect(page.headers.location).toBe(`${BASE}/cant-access`)
+    })
+
+    it('does not sign the user in to another interaction', async () => {
+      const cookie = await changeEmailAddress()
+      const crumb = await getPageCrumb(cookie)
+      const other = '/interaction/uid-2/recover'
+
+      jest
+        .spyOn(server.app.oidcProvider, 'interactionDetails')
+        .mockResolvedValue(
+          /** @type {never} */ ({
+            uid: 'uid-2',
+            prompt: { name: 'login' },
+            params: {},
+            session: undefined
+          })
+        )
+
+      const page = await server.inject({
+        method: 'GET',
+        url: `${other}/email-changed`,
+        headers: { cookie }
+      })
+      expect(page.headers.location).toBe(`${other}/cant-access`)
+
+      const response = await returnToForm(cookie, crumb, other)
+      expect(response.headers.location).toBe(`${other}/cant-access`)
+      expect(finishedSpy).not.toHaveBeenCalled()
     })
   })
 

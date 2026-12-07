@@ -234,6 +234,12 @@
     },
     "codeExpired": {
       "sentToPhone": "If your details matched, we sent the security code to your mobile phone number ending with"
+    },
+    "emailChanged": {
+      "title": "Your email address has been changed",
+      "body": "Your new email address is",
+      "info": "Use this email address the next time you sign in.",
+      "button": "Return to form"
     }
   }
 }

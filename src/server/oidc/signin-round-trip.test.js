@@ -13,7 +13,6 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
 import { SignJWT, generateKeyPair } from 'jose'
 
-import { ACCOUNT_RECOVERY_AMR } from '~/src/server/common/constants/authentication-methods.js'
 import {
   CLIENT_ASSERTION_TYPE,
   CLIENT_SCOPE,
@@ -46,7 +45,6 @@ const RESOURCE = 'urn:defra:forms:forms-submission-api'
 const EMAIL = 'someone@example.com'
 
 describe('sign-in round trip', () => {
-  const roundTrip = useRoundTrip(mockStsSend)
   const {
     accounts,
     artifacts,
@@ -60,7 +58,7 @@ describe('sign-in round trip', () => {
     seenPaths,
     signInAndRedeem,
     tokenRequest
-  } = roundTrip
+  } = useRoundTrip(mockStsSend)
   /** @type {(id: string) => string} */
   let hashId
 
@@ -548,99 +546,6 @@ describe('sign-in round trip', () => {
       ).toBeTruthy()
 
       expect((await browse(`${interaction}/code`)).statusCode).toBe(410)
-    })
-  })
-
-  describe('a sign in through account recovery', () => {
-    /**
-     * Signs in again on the provider session the browser holds, as the
-     * client does: it always asks for a new login
-     * @param {string} email
-     */
-    async function signInOnTheSameSession(email) {
-      const verifier = randomBytes(32).toString('base64url')
-      const challenge = createHash('sha256')
-        .update(verifier)
-        .digest('base64url')
-
-      const start = await browse(
-        await authorizeUrl({
-          response_type: 'code',
-          scope: CLIENT_SCOPE,
-          prompt: 'login consent',
-          redirect_uri: REDIRECT_URI,
-          state: 'state-after-recovery',
-          nonce: 'nonce-after-recovery',
-          code_challenge: challenge,
-          code_challenge_method: 'S256'
-        })
-      )
-      const interaction = String(start.headers.location)
-
-      await browse(interaction)
-      await browse(`${interaction}/email`, { ...crumb(), email })
-      await browse(`${interaction}/code`)
-      const finished = await follow(
-        await browse(`${interaction}/code`, { ...crumb(), code: KNOWN_CODE })
-      )
-      const callback = new URL(String(finished.headers.location))
-
-      return tokenRequest({
-        grant_type: 'authorization_code',
-        code: String(callback.searchParams.get('code')),
-        redirect_uri: REDIRECT_URI,
-        code_verifier: verifier,
-        client_assertion_type: CLIENT_ASSERTION_TYPE,
-        client_assertion: await clientAssertion()
-      })
-    }
-
-    it('tells the client in the ID token, and only for that sign in', async () => {
-      // The stub API has no recovery endpoints, so the login result is
-      // given the amr that the recovery pages pass to finishLogin (see
-      // recovery.test.js). This proves that the provider puts it in the ID
-      // token, past the consent step that follows the login.
-      const provider = roundTrip.server.app.oidcProvider
-      const interactionFinished = provider.interactionFinished.bind(provider)
-      const finishedSpy = jest
-        .spyOn(provider, 'interactionFinished')
-        .mockImplementationOnce((req, res, result, options) => {
-          // the first interaction to finish is the login
-          if (!result.login) {
-            throw new Error('Expected the login to finish first')
-          }
-
-          return interactionFinished(
-            req,
-            res,
-            { login: { ...result.login, amr: ACCOUNT_RECOVERY_AMR } },
-            options
-          )
-        })
-
-      try {
-        const recovered = await signInAndRedeem('recovered@example.com', {
-          state: 'state-recovery',
-          resource: RESOURCE,
-          tokenParams: { resource: RESOURCE }
-        })
-        expect(recovered.statusCode).toBe(200)
-        expect(
-          decodeSegment(String(JSON.parse(recovered.payload).id_token), 1)
-        ).toMatchObject({
-          email: 'recovered@example.com',
-          amr: ACCOUNT_RECOVERY_AMR
-        })
-      } finally {
-        finishedSpy.mockRestore()
-      }
-
-      // An ordinary sign-in on the same provider session replaces the amr
-      const next = await signInOnTheSameSession('recovered@example.com')
-      expect(next.statusCode).toBe(200)
-      expect(
-        decodeSegment(String(JSON.parse(next.payload).id_token), 1)
-      ).not.toHaveProperty('amr')
     })
   })
 

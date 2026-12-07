@@ -215,15 +215,11 @@ async function forgetFinishedInteraction(request, h, uid) {
  * Completes the OIDC interaction with a signed-in account. The provider
  * writes the resume redirect straight to the socket, so the handler must
  * return h.abandon.
- *
- * The provider puts `amr` in the ID token of this sign-in. Each sign-in
- * replaces it, so a sign-in with none gives an ID token with none.
  * @param {Request<any>} request
  * @param {ResponseToolkit<any>} h
  * @param {string} accountId
- * @param {string[]} [amr] - how the user authenticated (see ACCOUNT_RECOVERY_AMR)
  */
-export async function finishLogin(request, h, accountId, amr) {
+export async function finishLogin(request, h, accountId) {
   setUserId(accountId)
 
   await forgetFinishedInteraction(request, h, request.pre.details.uid)
@@ -231,7 +227,7 @@ export async function finishLogin(request, h, accountId, amr) {
   await request.server.app.oidcProvider.interactionFinished(
     request.raw.req,
     request.raw.res,
-    { login: { accountId, ...(amr && { amr }) } },
+    { login: { accountId } },
     { mergeWithLastSubmission: false }
   )
   return h.abandon
