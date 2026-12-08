@@ -238,10 +238,33 @@ async function getEmailStep(uid) {
  * the phone number filled in on the phone page. Every route runs behind the
  * interaction gate. The order of the steps is enforced by
  * the API; the checks here only decide which page to show.
+ *
+ * Requirements that apply to every route, and are not repeated on each one:
+ * - The interaction gate: the uid in the address must be a sign-in that
+ *   this browser started and that has not expired. Otherwise the gate sends
+ *   the user back to the client or shows the timed-out page, and the
+ *   handler does not run.
+ * - Every POST must carry the crumb (CSRF token) from the page that holds
+ *   the form.
+ *
+ * "The first page" in the route comments means GET recover/cant-access. A
+ * route whose own requirements are not met redirects there, so the user
+ * starts the journey again.
  */
 export default /** @type {ServerRoute[]} */ (
   /** @type {unknown[]} */ ([
-    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Shows the first page of the journey: a form for the email address the
+     * user can no longer access and the phone number on their account.
+     *
+     * When: the user follows the "I can't access my email" link on the
+     * sign-in email page, the "try again" link on the no-match page, or the
+     * back link on the "Check your phone" page. Every later route also
+     * redirects here when its own requirements are not met.
+     *
+     * Needs: nothing beyond the interaction gate. No recovery state is read.
+     * @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'GET',
       path: `/interaction/{uid}/${PAGE.cantAccess}`,
@@ -255,7 +278,25 @@ export default /** @type {ServerRoute[]} */ (
         })
       }
     }),
-    /** @satisfies {ServerRoute<{ Payload: { email?: string, phone?: string }, Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Starts the recovery. Checks the email address and phone number from
+     * the first page and asks the API to send a code to the phone number.
+     *
+     * When: the user submits the form on the first page.
+     *
+     * Needs: nothing beyond the gate and the crumb. No earlier step is
+     * required, so the form can be submitted again to start over.
+     *
+     * Responses:
+     * - The details match an account and the code was sent: redirects to
+     *   recover/check-phone.
+     * - The details do not match an account: shows the no-match page. That
+     *   page has no address of its own; it is only ever rendered here.
+     * - Too many codes were requested: shows the locked-out page.
+     * - A field is empty or badly formatted: shows the first page again
+     *   with the errors.
+     * @satisfies {ServerRoute<{ Payload: { email?: string, phone?: string }, Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'POST',
       path: `/interaction/{uid}/${PAGE.cantAccess}`,
@@ -297,7 +338,21 @@ export default /** @type {ServerRoute[]} */ (
         })
       }
     }),
-    /** @satisfies {ServerRoute<{ Payload: { phone?: string }, Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Leaves the recovery journey and starts the usual sign-in, so the user
+     * can create a new sign-in with an email address they can access.
+     *
+     * When: the user presses the "create a new sign-in" button on the
+     * no-match page. That form carries the phone number the user typed on
+     * the first page as a hidden field.
+     *
+     * Needs: nothing beyond the gate and the crumb. The route does not
+     * check that a no-match happened. It only stores the phone number in
+     * the session against this uid and redirects to the sign-in email page.
+     * The stored number is used to fill in the sign-in phone page, where
+     * it is validated when the user submits it.
+     * @satisfies {ServerRoute<{ Payload: { phone?: string }, Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'POST',
       path: `/interaction/{uid}/${PAGE.register}`,
@@ -315,7 +370,21 @@ export default /** @type {ServerRoute[]} */ (
         return h.redirect(`/interaction/${uid}/email`)
       }
     }),
-    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Shows the "Check your phone" page, where the user enters the code
+     * from the text message.
+     *
+     * When: by redirect after the first page sent a code, and after the
+     * code was sent again (the success banner is then shown once). Also
+     * from the back links on the "Get security code" and "Enter your new
+     * email address" pages.
+     *
+     * Needs: a phone code record for this interaction that is not consumed.
+     * Without one, redirects to the first page. When the code has already
+     * been verified, redirects on to recover/new-email, so this page cannot
+     * be used to enter the same code twice.
+     * @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'GET',
       path: `/interaction/{uid}/${PAGE.checkPhone}`,
@@ -337,7 +406,24 @@ export default /** @type {ServerRoute[]} */ (
         })
       }
     }),
-    /** @satisfies {ServerRoute<{ Payload: { code?: string }, Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Checks the code from the text message. A correct code proves the user
+     * holds the phone number on the account.
+     *
+     * When: the user submits the form on the "Check your phone" page.
+     *
+     * Needs: a phone code to have been sent for this interaction. The API
+     * decides whether the code is correct and still usable.
+     *
+     * Responses:
+     * - The code is correct: redirects to recover/new-email.
+     * - The code has expired or was already used: redirects to
+     *   recover/check-phone/expired.
+     * - The code is empty, badly formatted or wrong: shows the page again
+     *   with the error. If there is no longer an unconsumed phone code
+     *   record to show the page for, redirects to the first page.
+     * @satisfies {ServerRoute<{ Payload: { code?: string }, Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'POST',
       path: `/interaction/{uid}/${PAGE.checkPhone}`,
@@ -367,7 +453,19 @@ export default /** @type {ServerRoute[]} */ (
         })
       }
     }),
-    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Shows the "code expired" page for the phone code. Its button links to
+     * recover/get-security-code, where the user can ask for a new code.
+     *
+     * When: only by redirect from POST recover/check-phone, when the API
+     * reports that the code has expired or was already used.
+     *
+     * Needs: a phone code record for this interaction, in any state. The
+     * record is expected to be expired or consumed here, so the consumed
+     * check made by the other phone pages is not applied. Without a record,
+     * redirects to the first page.
+     * @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'GET',
       path: `/interaction/{uid}/${PAGE.checkPhoneExpired}`,
@@ -386,7 +484,22 @@ export default /** @type {ServerRoute[]} */ (
         })
       }
     }),
-    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Shows the "Get security code" page: the last digits of the phone
+     * number and a button that sends the code again. The page exists
+     * because sending a code changes state, so it must be a POST from a
+     * form and cannot be done by the link itself.
+     *
+     * When: the user follows the "send the security code again" link in the
+     * help text on the "Check your phone" page, or presses the button on
+     * the phone "code expired" page.
+     *
+     * Needs: a phone code record for this interaction that has not been
+     * verified. It may be expired or consumed, because this page is how
+     * such a code is replaced. With no record, or once the code has been
+     * verified, redirects to the first page.
+     * @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'GET',
       path: `/interaction/{uid}/${PAGE.getSecurityCode}`,
@@ -412,7 +525,22 @@ export default /** @type {ServerRoute[]} */ (
         )
       }
     }),
-    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Sends the phone code again, to the number given on the first page.
+     *
+     * When: the user presses the button on the "Get security code" page.
+     *
+     * Needs: the recovery to have been started for this interaction. The
+     * API decides whether a new phone code may be sent.
+     *
+     * Responses:
+     * - The code was sent: sets the one-time success banner flag and
+     *   redirects to recover/check-phone.
+     * - Too many codes were requested: shows the locked-out page.
+     * - The API refused the request (the recovery is not at this step):
+     *   redirects to the first page.
+     * @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'POST',
       path: `/interaction/{uid}/${PAGE.getSecurityCode}`,
@@ -436,7 +564,20 @@ export default /** @type {ServerRoute[]} */ (
         return h.redirect(pagePath(uid, PAGE.checkPhone))
       }
     }),
-    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Shows the "Enter your new email address" page.
+     *
+     * When: by redirect after the phone code was checked, and from GET
+     * recover/check-phone when the code was verified earlier. Also from the
+     * "use a different email address" link and the back link on the "Check
+     * your email" page, and by redirect when the email code could not be
+     * sent again.
+     *
+     * Needs: a phone code record for this interaction that is verified and
+     * not consumed, which shows the user has proved they hold the phone
+     * number. Otherwise redirects to the first page.
+     * @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'GET',
       path: `/interaction/{uid}/${PAGE.newEmail}`,
@@ -451,7 +592,26 @@ export default /** @type {ServerRoute[]} */ (
         return newEmailView(h, uid)
       }
     }),
-    /** @satisfies {ServerRoute<{ Payload: { email?: string }, Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Takes the new email address and asks the API to send a code to it.
+     *
+     * When: the user submits the form on the "Enter your new email address"
+     * page.
+     *
+     * Needs: the phone code to have been verified for this interaction.
+     * The handler does not check this itself; the API refuses the request
+     * when it is not true.
+     *
+     * Responses:
+     * - The code was sent: redirects to recover/check-new-email.
+     * - Too many codes were requested: shows the locked-out page.
+     * - The address is empty, badly formatted, the same as the current
+     *   address, or used by another sign-in: shows the page again with the
+     *   error.
+     * - The API refused the request (the phone code is not verified):
+     *   redirects to the first page.
+     * @satisfies {ServerRoute<{ Payload: { email?: string }, Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'POST',
       path: `/interaction/{uid}/${PAGE.newEmail}`,
@@ -481,7 +641,22 @@ export default /** @type {ServerRoute[]} */ (
         return h.redirect(pagePath(uid, PAGE.cantAccess))
       }
     }),
-    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Shows the "Check your email" page, where the user enters the code
+     * sent to the new email address.
+     *
+     * When: by redirect after the new email address was accepted and its
+     * code sent, and after the code was sent again (the success banner is
+     * then shown once).
+     *
+     * Needs: an email code record for this interaction that is not
+     * consumed, and a phone code record that is verified and not consumed.
+     * When that is not true there are two cases. If this session has
+     * already completed the recovery for this uid (the user pressed Back
+     * on the "email changed" page), redirects to recover/email-changed.
+     * Otherwise redirects to the first page.
+     * @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'GET',
       path: `/interaction/{uid}/${PAGE.checkNewEmail}`,
@@ -508,7 +683,31 @@ export default /** @type {ServerRoute[]} */ (
         })
       }
     }),
-    /** @satisfies {ServerRoute<{ Payload: { code?: string }, Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Checks the code sent to the new email address. This is the step that
+     * completes the recovery: when the code is correct, the API changes the
+     * email address on the account and ends the account's other sessions in
+     * the same call. The user is not signed in here; that happens on POST
+     * recover/email-changed.
+     *
+     * When: the user submits the form on the "Check your email" page.
+     *
+     * Needs: the phone code to have been verified and an email code to
+     * have been sent for this interaction. The API enforces both.
+     *
+     * Responses:
+     * - The code is correct: sends back-channel logout to the clients of
+     *   the ended sessions, stores the account id in the session against
+     *   this uid, and redirects to recover/email-changed.
+     * - The code has expired or was already used: redirects to
+     *   recover/check-new-email/expired.
+     * - Another sign-in took the new address after the code was sent:
+     *   shows the "Enter your new email address" page with the error.
+     * - The code is empty, badly formatted or wrong: shows the page again
+     *   with the error. If the email step is no longer valid, redirects to
+     *   the first page.
+     * @satisfies {ServerRoute<{ Payload: { code?: string }, Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'POST',
       path: `/interaction/{uid}/${PAGE.checkNewEmail}`,
@@ -558,7 +757,18 @@ export default /** @type {ServerRoute[]} */ (
         })
       }
     }),
-    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Shows the "code expired" page for the email code. Its button posts to
+     * recover/check-new-email/resend, which sends a new code straight away.
+     *
+     * When: only by redirect from POST recover/check-new-email, when the
+     * API reports that the code has expired or was already used.
+     *
+     * Needs: an email code record for this interaction, in any state. The
+     * record is expected to be expired or consumed here. Without a record,
+     * redirects to the first page.
+     * @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'GET',
       path: `/interaction/{uid}/${PAGE.checkNewEmailExpired}`,
@@ -578,7 +788,26 @@ export default /** @type {ServerRoute[]} */ (
         })
       }
     }),
-    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Sends the email code again, to the new address the user gave. There
+     * is no page at this address; it only accepts the POST.
+     *
+     * When: the user presses "send the security code again" in the help
+     * text on the "Check your email" page, or the button on the email
+     * "code expired" page.
+     *
+     * Needs: a new email address to have been submitted for this
+     * interaction. The API decides whether a new email code may be sent.
+     *
+     * Responses:
+     * - The code was sent: sets the one-time success banner flag and
+     *   redirects to recover/check-new-email.
+     * - Too many codes were requested: shows the locked-out page.
+     * - The API refused the request, which includes the case where another
+     *   sign-in took the address after the first code was sent: redirects
+     *   to recover/new-email so the user can give another address.
+     * @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'POST',
       path: `/interaction/{uid}/${PAGE.checkNewEmailResend}`,
@@ -602,7 +831,19 @@ export default /** @type {ServerRoute[]} */ (
         return h.redirect(pagePath(uid, PAGE.checkNewEmail))
       }
     }),
-    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Shows the page that confirms the email address was changed, with the
+     * new address and the button that continues to the service.
+     *
+     * When: by redirect after the email code was correct, and from GET
+     * recover/check-new-email when the user presses Back from this page.
+     *
+     * Needs: the session to hold the recovered account for this uid, which
+     * only POST recover/check-new-email sets, and that account to exist.
+     * The account id is never read from the request. Otherwise redirects to
+     * the first page.
+     * @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'GET',
       path: `/interaction/{uid}/${PAGE.emailChanged}`,
@@ -624,7 +865,18 @@ export default /** @type {ServerRoute[]} */ (
         })
       }
     }),
-    /** @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>} */
+    /**
+     * Signs the user in to the recovered account and returns them to the
+     * client. This is the last step of the journey.
+     *
+     * When: the user presses the button on the "email changed" page.
+     *
+     * Needs: the session to hold the recovered account for this uid, which
+     * only POST recover/check-new-email sets. Otherwise redirects to the
+     * first page. The session entry is cleared before the sign-in is
+     * finished, so it can be used once.
+     * @satisfies {ServerRoute<{ Pres: InteractionPres, Query: { language?: string } }>}
+     */
     ({
       method: 'POST',
       path: `/interaction/{uid}/${PAGE.emailChanged}`,
