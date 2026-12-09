@@ -18,7 +18,7 @@ import {
   preHandler
 } from '~/src/server/routes/account/account.js'
 import { requiredSignInAuthOptions } from '~/src/server/routes/account-sign-in.js'
-import { formPayload } from '~/src/server/routes/interaction.js'
+import { formPayload } from '~/src/server/routes/schemas.js'
 import * as accountService from '~/src/server/services/account-service.js'
 import {
   requestOtpViaEmail,

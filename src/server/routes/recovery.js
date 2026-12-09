@@ -9,16 +9,13 @@ import { formatHoursUntil } from '~/src/server/common/helpers/duration.js'
 import { getPhoneEndDigits } from '~/src/server/common/helpers/phone.js'
 import { getLanguage } from '~/src/server/i18n/index.js'
 import { sendBackchannelLogout } from '~/src/server/oidc/backchannel-logout.js'
-import { signinFormCsp } from '~/src/server/plugins/blankie.js'
 import {
   GATE,
   commonOptions,
   finishLogin,
-  formPayload,
-  querySchema,
-  signInView,
-  uidParams
+  signInView
 } from '~/src/server/routes/interaction.js'
+import { formPayload } from '~/src/server/routes/schemas.js'
 import * as accountService from '~/src/server/services/account-service.js'
 import {
   CODE_SENT,
@@ -63,8 +60,8 @@ function pagePath(uid, page) {
  */
 function postOptions(payload) {
   return {
-    validate: { params: uidParams, payload, query: querySchema },
-    plugins: { blankie: signinFormCsp },
+    ...commonOptions,
+    validate: { ...commonOptions.validate, payload },
     pre: [GATE],
     auth: /** @type {const} */ (false)
   }

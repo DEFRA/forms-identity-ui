@@ -4,13 +4,12 @@ import { PURPOSE } from '~/src/server/common/constants/purposes.js'
 import { sessionNames } from '~/src/server/common/constants/session-names.js'
 import { formatHoursUntil } from '~/src/server/common/helpers/duration.js'
 import { getBackLink } from '~/src/server/common/helpers/navigation.js'
-import { CY, EN_GB } from '~/src/server/constants.js'
 import { getLanguage, setLanguage } from '~/src/server/i18n/index.js'
 import * as identityApi from '~/src/server/lib/identity-api.js'
 import { getServiceToken } from '~/src/server/lib/service-token.js'
 import { sendBackchannelLogout } from '~/src/server/oidc/backchannel-logout.js'
 import { requiredSignInAuthOptions } from '~/src/server/routes/account-sign-in.js'
-import { formPayload } from '~/src/server/routes/interaction.js'
+import { formPayload, languageSchema } from '~/src/server/routes/schemas.js'
 import * as accountService from '~/src/server/services/account-service.js'
 import {
   findClientReturn,
@@ -49,7 +48,7 @@ const accountAction = 'delete-account'
 const queryParamsSchema = Joi.object({
   client_id: Joi.string(),
   returnUrl: Joi.string(),
-  language: Joi.string().valid(EN_GB, CY)
+  language: languageSchema
 })
 
 /* eslint-disable jsdoc/reject-any-type -- hapi request refs are invariant, so only any-ref helpers can be shared by payload-narrowed routes */
