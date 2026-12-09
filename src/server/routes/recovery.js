@@ -12,11 +12,11 @@ import { sendBackchannelLogout } from '~/src/server/oidc/backchannel-logout.js'
 import { signinFormCsp } from '~/src/server/plugins/blankie.js'
 import {
   GATE,
-  addTitleFlagToViewModel,
   commonOptions,
   finishLogin,
   formPayload,
   querySchema,
+  signInView,
   uidParams
 } from '~/src/server/routes/interaction.js'
 import * as accountService from '~/src/server/services/account-service.js'
@@ -105,7 +105,7 @@ function messageOptions(request, details) {
  * @param {Date} lockedUntil
  */
 function lockedOutView(request, h, lockedUntil) {
-  return addTitleFlagToViewModel(h, 'interaction/locked-out', {
+  return signInView(h, 'interaction/locked-out', {
     retryAfter: formatHoursUntil(
       lockedUntil,
       getLanguage(request.query, request.yar)
@@ -140,7 +140,7 @@ function takeResendNotification(request) {
  * @param {{ errorKey?: string, showResendNotification?: boolean }} [extra]
  */
 function checkPhoneView(h, uid, phone, extra = {}) {
-  return addTitleFlagToViewModel(h, 'interaction/recover-check-phone', {
+  return signInView(h, 'interaction/recover-check-phone', {
     uid,
     phoneEndDigits: getPhoneEndDigits(phone),
     backLink: { href: pagePath(uid, PAGE.cantAccess) },
@@ -156,7 +156,7 @@ function checkPhoneView(h, uid, phone, extra = {}) {
  * @param {{ errorKey?: string, showResendNotification?: boolean }} [extra]
  */
 function checkNewEmailView(h, uid, email, extra = {}) {
-  return addTitleFlagToViewModel(h, 'interaction/recover-check-new-email', {
+  return signInView(h, 'interaction/recover-check-new-email', {
     uid,
     email,
     backLink: { href: pagePath(uid, PAGE.newEmail) },
@@ -171,7 +171,7 @@ function checkNewEmailView(h, uid, email, extra = {}) {
  * @param {{ email?: string, errorKey?: string }} [extra]
  */
 function newEmailView(h, uid, extra = {}) {
-  return addTitleFlagToViewModel(h, 'interaction/recover-new-email', {
+  return signInView(h, 'interaction/recover-new-email', {
     uid,
     backLink: { href: pagePath(uid, PAGE.checkPhone) },
     ...extra
@@ -272,7 +272,7 @@ export default /** @type {ServerRoute[]} */ (
       handler(request, h) {
         const { uid } = request.pre.details
 
-        return addTitleFlagToViewModel(h, 'interaction/recover-cant-access', {
+        return signInView(h, 'interaction/recover-cant-access', {
           uid,
           backLink: { href: `/interaction/${uid}/email` }
         })
@@ -317,7 +317,7 @@ export default /** @type {ServerRoute[]} */ (
           return lockedOutView(request, h, result.lockedUntil)
         }
         if (result.outcome === NOT_MATCHED) {
-          return addTitleFlagToViewModel(h, 'interaction/recover-no-match', {
+          return signInView(h, 'interaction/recover-no-match', {
             uid,
             email: result.email,
             phone: result.phone,
@@ -325,7 +325,7 @@ export default /** @type {ServerRoute[]} */ (
           })
         }
 
-        return addTitleFlagToViewModel(h, 'interaction/recover-cant-access', {
+        return signInView(h, 'interaction/recover-cant-access', {
           uid,
           email: result.email,
           phone: result.phone,
@@ -478,7 +478,7 @@ export default /** @type {ServerRoute[]} */ (
           return h.redirect(pagePath(uid, PAGE.cantAccess))
         }
 
-        return addTitleFlagToViewModel(h, 'interaction/code-expired', {
+        return signInView(h, 'interaction/code-expired', {
           sentToPhoneEndDigits: getPhoneEndDigits(otp.target),
           resendHref: pagePath(uid, PAGE.getSecurityCode)
         })
@@ -514,15 +514,11 @@ export default /** @type {ServerRoute[]} */ (
           return h.redirect(pagePath(uid, PAGE.cantAccess))
         }
 
-        return addTitleFlagToViewModel(
-          h,
-          'interaction/recover-get-security-code',
-          {
-            uid,
-            phoneEndDigits: getPhoneEndDigits(otp.target),
-            backLink: { href: pagePath(uid, PAGE.checkPhone) }
-          }
-        )
+        return signInView(h, 'interaction/recover-get-security-code', {
+          uid,
+          phoneEndDigits: getPhoneEndDigits(otp.target),
+          backLink: { href: pagePath(uid, PAGE.checkPhone) }
+        })
       }
     }),
     /**
@@ -781,7 +777,7 @@ export default /** @type {ServerRoute[]} */ (
           return h.redirect(pagePath(uid, PAGE.cantAccess))
         }
 
-        return addTitleFlagToViewModel(h, 'interaction/code-expired', {
+        return signInView(h, 'interaction/code-expired', {
           uid,
           email: otp.target,
           resendForm: pagePath(uid, PAGE.checkNewEmailResend)
@@ -859,7 +855,7 @@ export default /** @type {ServerRoute[]} */ (
           return h.redirect(pagePath(uid, PAGE.cantAccess))
         }
 
-        return addTitleFlagToViewModel(h, 'interaction/recover-email-changed', {
+        return signInView(h, 'interaction/recover-email-changed', {
           uid,
           email: account.email
         })

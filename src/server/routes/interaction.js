@@ -67,13 +67,14 @@ export function formPayload(field) {
 /* eslint-disable jsdoc/reject-any-type -- hapi request refs are invariant, so only any-ref helpers can be shared by payload-narrowed routes */
 
 /**
- * Add property 'isSignIn' to the model so the page titling can be tailored to these flows
+ * Renders a sign-in page. Adds `isSignIn` to the model so that the page title
+ * is tailored to the sign-in journeys.
  * @param {ResponseToolkit<any>} h
  * @param {string} viewName
  * @param { object | undefined } model
  * @returns {ResponseObject}
  */
-export function addTitleFlagToViewModel(h, viewName, model) {
+export function signInView(h, viewName, model) {
   return h.view(viewName, { ...model, isSignIn: true })
 }
 
@@ -126,7 +127,7 @@ export async function requireInteraction(request, h) {
         return h.redirect(expiredReturn).takeover()
       }
 
-      return addTitleFlagToViewModel(h, 'interaction/timed-out', {
+      return signInView(h, 'interaction/timed-out', {
         interactionDuration: formatDuration(
           INTERACTION_TTL_SECONDS,
           getLanguage(request.query, request.yar)
@@ -347,7 +348,7 @@ async function commonOTPHandler(request, h, viewName) {
     return h.redirect(`/interaction/${uid}`)
   }
 
-  return addTitleFlagToViewModel(h, `interaction/${viewName}`, { email })
+  return signInView(h, `interaction/${viewName}`, { email })
 }
 
 /**
@@ -485,7 +486,7 @@ export default /** @type {ServerRoute[]} */ (
       handler(request, h) {
         const details = request.pre.details
 
-        return addTitleFlagToViewModel(h, 'interaction/email', {
+        return signInView(h, 'interaction/email', {
           uid: details.uid
         })
       }
@@ -536,7 +537,7 @@ export default /** @type {ServerRoute[]} */ (
           .flash(sessionNames.codeResendSuccessNotification)
           .at(0)
 
-        return addTitleFlagToViewModel(h, 'interaction/code', {
+        return signInView(h, 'interaction/code', {
           uid: details.uid,
           email,
           showResendNotification
@@ -580,7 +581,7 @@ export default /** @type {ServerRoute[]} */ (
           return h.redirect(`/interaction/${details.uid}`)
         }
 
-        return addTitleFlagToViewModel(h, 'interaction/code', {
+        return signInView(h, 'interaction/code', {
           uid: details.uid,
           email,
           errorKey: result.errorKey
@@ -617,7 +618,7 @@ export default /** @type {ServerRoute[]} */ (
             request.yar.get(SESSION_KEY_REGISTRATION_PHONE)
           )
 
-        return addTitleFlagToViewModel(h, 'interaction/phone', {
+        return signInView(h, 'interaction/phone', {
           uid,
           // the number typed on the recovery page, when the user chose to
           // create a new sign-in with it
@@ -653,7 +654,7 @@ export default /** @type {ServerRoute[]} */ (
           return finishLogin(request, h, result.accountId)
         }
         if (result.outcome === INVALID_PHONE) {
-          return addTitleFlagToViewModel(h, 'interaction/phone', {
+          return signInView(h, 'interaction/phone', {
             uid: details.uid,
             phone: result.phone,
             errorKey: result.errorKey
