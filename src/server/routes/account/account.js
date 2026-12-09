@@ -86,7 +86,7 @@ async function notifyClientsOfLogout(request, provider, session) {
     }
   )
 
-  await sendBackchannelLogout(request, provider, accountId, sessions)
+  await sendBackchannelLogout(provider, accountId, sessions, request.logger)
 }
 
 /**

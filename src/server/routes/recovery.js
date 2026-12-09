@@ -724,10 +724,10 @@ export default /** @type {ServerRoute[]} */ (
           // the API has ended the other sessions of the account, so the
           // clients that keep a session of their own are told
           await sendBackchannelLogout(
-            request,
             request.server.app.oidcProvider,
             result.accountId,
-            result.endedSessions
+            result.endedSessions,
+            request.logger
           )
           // the user is signed in from the page that confirms the change
           request.yar.set(SESSION_KEY_RECOVERED_ACCOUNT, {

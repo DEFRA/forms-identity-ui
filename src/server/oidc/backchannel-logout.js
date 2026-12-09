@@ -1,4 +1,3 @@
-/* eslint-disable jsdoc/reject-any-type -- hapi request refs are invariant, so only any-ref helpers can be shared by payload-narrowed routes */
 /**
  * Tells each client that keeps a session of its own that the provider has
  * ended that session, by OpenID Connect Back-Channel Logout. A session that
@@ -7,16 +6,18 @@
  *
  * A client that cannot be reached is logged and skipped, so that it cannot
  * stop the rest of the work.
- * @param {Request<any>} request
- * @param {Provider} provider
- * @param {string} accountId - the `sub` of the logout token
- * @param {EndedSession[]} sessions
+ * @param {Provider} provider - the OIDC provider, used to look up each client
+ * @param {string} accountId - the account whose sessions were ended; sent as
+ * the `sub` of the logout token
+ * @param {EndedSession[]} sessions - the ended sessions, each naming the client
+ * that held it and the `sid` to send in that client's logout token
+ * @param {Logger} logger - records a client that could not be told
  */
 export async function sendBackchannelLogout(
-  request,
   provider,
   accountId,
-  sessions
+  sessions,
+  logger
 ) {
   await Promise.all(
     sessions.map(async ({ clientId, sid }) => {
@@ -30,18 +31,14 @@ export async function sendBackchannelLogout(
           await client.backchannelLogout(accountId, sid)
         }
       } catch (error) {
-        request.logger.error(
-          error,
-          `Failed to send back-channel logout to ${clientId}`
-        )
+        logger.error(error, `Failed to send back-channel logout to ${clientId}`)
       }
     })
   )
 }
-/* eslint-enable jsdoc/reject-any-type */
 
 /**
- * @import { Request } from '@hapi/hapi'
+ * @import { Logger } from 'pino'
  * @import { Provider } from 'oidc-provider'
  * @typedef {{ clientId: string, sid: string }} EndedSession
  * @typedef {{ backchannelLogoutUri?: string, backchannelLogout: (sub: string, sid: string) => Promise<void> }} BackchannelClient

@@ -15,8 +15,8 @@ describe('sendBackchannelLogout', () => {
     })
   }
 
-  function requestWithLogger() {
-    return /** @type {never} */ ({ logger: { error: jest.fn() } })
+  function fakeLogger() {
+    return /** @type {never} */ ({ error: jest.fn() })
   }
 
   it('tells each client that has a back-channel logout URI', async () => {
@@ -30,13 +30,13 @@ describe('sendBackchannelLogout', () => {
     }
 
     await sendBackchannelLogout(
-      requestWithLogger(),
       providerWith({ runner, designer }),
       'acc-1',
       [
         { clientId: 'runner', sid: 'sid-1' },
         { clientId: 'designer', sid: 'sid-2' }
-      ]
+      ],
+      fakeLogger()
     )
 
     expect(runner.backchannelLogout).toHaveBeenCalledWith('acc-1', 'sid-1')
@@ -47,13 +47,13 @@ describe('sendBackchannelLogout', () => {
     const client = { backchannelLogout: jest.fn() }
 
     await sendBackchannelLogout(
-      requestWithLogger(),
       providerWith({ client }),
       'acc-1',
       [
         { clientId: 'client', sid: 'sid-1' },
         { clientId: 'unknown', sid: 'sid-2' }
-      ]
+      ],
+      fakeLogger()
     )
 
     expect(client.backchannelLogout).not.toHaveBeenCalled()
@@ -69,21 +69,19 @@ describe('sendBackchannelLogout', () => {
       backchannelLogoutUri: 'https://designer/logout',
       backchannelLogout: jest.fn().mockResolvedValue(undefined)
     }
-    const request = /** @type {{ logger: { error: jest.Mock } }} */ (
-      requestWithLogger()
-    )
+    const logger = /** @type {{ error: jest.Mock }} */ (fakeLogger())
 
     await sendBackchannelLogout(
-      /** @type {never} */ (request),
       providerWith({ runner, designer }),
       'acc-1',
       [
         { clientId: 'runner', sid: 'sid-1' },
         { clientId: 'designer', sid: 'sid-2' }
-      ]
+      ],
+      /** @type {never} */ (logger)
     )
 
-    expect(request.logger.error).toHaveBeenCalledWith(
+    expect(logger.error).toHaveBeenCalledWith(
       error,
       'Failed to send back-channel logout to runner'
     )
@@ -96,10 +94,10 @@ describe('sendBackchannelLogout', () => {
     )
 
     await sendBackchannelLogout(
-      requestWithLogger(),
       /** @type {never} */ (provider),
       'acc-1',
-      []
+      [],
+      fakeLogger()
     )
 
     expect(provider.Client.find).not.toHaveBeenCalled()
