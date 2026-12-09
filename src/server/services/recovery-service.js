@@ -1,25 +1,23 @@
 import Boom from '@hapi/boom'
-import Joi from 'joi'
 
 import { PURPOSE } from '~/src/server/common/constants/purposes.js'
 import * as identityApi from '~/src/server/lib/identity-api.js'
 import { getServiceToken } from '~/src/server/lib/service-token.js'
+import { emailSchema } from '~/src/server/routes/schemas.js'
 import { codeRequestOutcome as sharedCodeRequestOutcome } from '~/src/server/services/otp-service.js'
 import {
   ALREADY_IN_USE,
   INVALID_CODE,
   INVALID_CODE_CONSUMED_OR_EXPIRED,
-  INVALID_CODE_FORMAT,
   INVALID_EMAIL,
   INVALID_PHONE,
   NOT_MATCHED,
   RESTART,
   SAME_AS_CURRENT,
   SIGNED_IN,
-  VALID
+  VALID,
+  codeErrorKey
 } from '~/src/server/services/outcomes.js'
-
-const emailSchema = Joi.string().email().required()
 
 /**
  * The outcome of a field check: the error message key for each field that
@@ -85,16 +83,6 @@ function codeRequestOutcome(result) {
   throw Boom.badImplementation(
     `Unexpected recovery code request status: ${result.status}`
   )
-}
-
-/**
- * The error message key for a code the API refused
- * @param {string} status
- */
-function codeErrorKeyFor(status) {
-  return status === INVALID_CODE_FORMAT
-    ? 'otp.codeFormatError'
-    : 'signin.code.errorInvalid'
 }
 
 /**
@@ -226,7 +214,7 @@ export async function submitPhoneCode(uid, code) {
     return { outcome: INVALID_CODE_CONSUMED_OR_EXPIRED }
   }
 
-  return { outcome: INVALID_CODE, errorKey: codeErrorKeyFor(result.status) }
+  return { outcome: INVALID_CODE, errorKey: codeErrorKey(result.status) }
 }
 
 /**
@@ -329,7 +317,7 @@ export async function submitEmailCode(uid, code, language) {
     }
   }
 
-  return { outcome: INVALID_CODE, errorKey: codeErrorKeyFor(result.status) }
+  return { outcome: INVALID_CODE, errorKey: codeErrorKey(result.status) }
 }
 
 /**

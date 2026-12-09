@@ -18,7 +18,7 @@ import {
   preHandler
 } from '~/src/server/routes/account/account.js'
 import { requiredSignInAuthOptions } from '~/src/server/routes/account-sign-in.js'
-import { formPayload } from '~/src/server/routes/schemas.js'
+import { emailSchema, formPayload } from '~/src/server/routes/schemas.js'
 import * as accountService from '~/src/server/services/account-service.js'
 import {
   requestOtpViaEmail,
@@ -56,8 +56,6 @@ const errorsLookup = /** @type {Record<string, string>} */ ({
   [SAME_AS_CURRENT]: 'account.newEmail.errorSameAsCurrent',
   [ALREADY_IN_USE]: 'account.newEmail.errorAlreadyTaken'
 })
-
-const emailSchema = Joi.string().email().required()
 
 const transportSchema = Joi.object({
   transport: Joi.string().valid(TRANSPORT.EMAIL, TRANSPORT.SMS).required(),

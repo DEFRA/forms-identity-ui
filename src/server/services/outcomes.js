@@ -23,6 +23,18 @@ export const NOT_MATCHED = 'not-matched'
 export const OTP_ISSUED = 'otp-issued'
 
 /**
+ * The error message key for a code the API refused: a badly formatted code
+ * has its own message, and any other refusal is reported as a wrong code
+ * @param {string} status - the API's verdict on the code
+ * @returns {string}
+ */
+export function codeErrorKey(status) {
+  return status === INVALID_CODE_FORMAT
+    ? 'otp.codeFormatError'
+    : 'signin.code.errorInvalid'
+}
+
+/**
  * Journey outcomes: plain data the route handlers translate into
  * responses (views, redirects, or completing the OIDC interaction)
  * @typedef {{ outcome: 'invalid-email', email: string, errorKey: string }

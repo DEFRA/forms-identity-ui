@@ -3,8 +3,8 @@ import { getServiceToken } from '~/src/server/lib/service-token.js'
 import {
   INVALID_CODE,
   INVALID_CODE_CONSUMED_OR_EXPIRED,
-  INVALID_CODE_FORMAT,
-  VALID
+  VALID,
+  codeErrorKey
 } from '~/src/server/services/outcomes.js'
 
 /**
@@ -32,14 +32,11 @@ export async function submitCode(uid, code, purpose, accountId) {
   if (result.status === VALID) {
     return { outcome: VALID }
   }
-  if (result.status === INVALID_CODE_FORMAT) {
-    return { outcome: INVALID_CODE, errorKey: 'otp.codeFormatError' }
-  }
   if (result.status === INVALID_CODE_CONSUMED_OR_EXPIRED) {
     return { outcome: INVALID_CODE_CONSUMED_OR_EXPIRED }
   }
 
-  return { outcome: INVALID_CODE, errorKey: 'signin.code.errorInvalid' }
+  return { outcome: INVALID_CODE, errorKey: codeErrorKey(result.status) }
 }
 
 /**

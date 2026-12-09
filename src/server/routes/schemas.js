@@ -2,6 +2,11 @@ import Joi from 'joi'
 
 import { CY, EN_GB } from '~/src/server/constants.js'
 
+/**
+ * A required, well-formed email address
+ */
+export const emailSchema = Joi.string().email().required()
+
 export const uidParams = Joi.object({ uid: Joi.string().required() })
 export const languageSchema = Joi.string().valid(EN_GB, CY).optional()
 export const querySchema = Joi.object()
