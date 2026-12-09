@@ -9,6 +9,36 @@ import {
 } from '~/src/server/services/outcomes.js'
 
 /**
+ * Turns a code request answer into a journey outcome, or undefined when the
+ * status is neither of the two that mean a code request was handled
+ * @param {{ status: string, lockedUntil?: string }} result
+ * @returns {{ outcome: 'code-sent' } | { outcome: 'locked-out', lockedUntil: Date } | undefined}
+ */
+export function codeRequestOutcome(result) {
+  if (result.status === OTP_ISSUED) {
+    return { outcome: CODE_SENT }
+  }
+  if (result.status === LOCKED_OUT) {
+    return {
+      outcome: LOCKED_OUT,
+      lockedUntil: new Date(/** @type {string} */ (result.lockedUntil))
+    }
+  }
+
+  return undefined
+}
+
+/**
+ * The fault for a code request status that neither OTP request expects
+ * @param {{ status?: unknown }} result
+ */
+function unexpectedStatus(result) {
+  return Boom.badImplementation(
+    `Unexpected code request status: ${String(result.status)}`
+  )
+}
+
+/**
  * Wrapper for requesting an OTP via email
  * @param {string} uid
  * @param {string} email
@@ -31,16 +61,15 @@ export async function requestOtpViaEmail(
     await getServiceToken()
   )
 
-  switch (result.status) {
-    case OTP_ISSUED:
-      return { outcome: CODE_SENT, email }
-    case LOCKED_OUT:
-      return { outcome: LOCKED_OUT, lockedUntil: new Date(result.lockedUntil) }
-    default:
-      throw Boom.badImplementation(
-        `Unexpected code request status: ${String(/** @type {{ status?: unknown }} */ (result).status)}`
-      )
+  const outcome = codeRequestOutcome(result)
+  if (!outcome) {
+    throw unexpectedStatus(result)
   }
+  if (outcome.outcome === CODE_SENT) {
+    return { ...outcome, email }
+  }
+
+  return outcome
 }
 
 /**
@@ -64,16 +93,12 @@ export async function requestOtpViaSms(
     await getServiceToken()
   )
 
-  switch (result.status) {
-    case OTP_ISSUED:
-      return { outcome: CODE_SENT }
-    case LOCKED_OUT:
-      return { outcome: LOCKED_OUT, lockedUntil: new Date(result.lockedUntil) }
-    default:
-      throw Boom.badImplementation(
-        `Unexpected code request status: ${String(/** @type {{ status?: unknown }} */ (result).status)}`
-      )
+  const outcome = codeRequestOutcome(result)
+  if (!outcome) {
+    throw unexpectedStatus(result)
   }
+
+  return outcome
 }
 
 /**

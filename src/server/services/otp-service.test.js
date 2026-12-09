@@ -1,6 +1,7 @@
 import { PURPOSE } from '~/src/server/common/constants/purposes.js'
 import * as identityApi from '~/src/server/lib/identity-api.js'
 import {
+  codeRequestOutcome,
   requestOtpViaEmail,
   requestOtpViaSms
 } from '~/src/server/services/otp-service.js'
@@ -19,6 +20,27 @@ describe('otp service', () => {
   const accountId = 'acc-1'
   const purpose = PURPOSE.ACCOUNT_DELETE_ACCOUNT_VERIFY_EMAIL
   const lockedUntil = '2026-10-15T11:00:00.000Z'
+
+  describe('codeRequestOutcome', () => {
+    it('returns code-sent for otp-issued', () => {
+      expect(codeRequestOutcome({ status: 'otp-issued' })).toEqual({
+        outcome: 'code-sent'
+      })
+    })
+
+    it('returns locked-out with the lockout end as a Date', () => {
+      expect(codeRequestOutcome({ status: 'locked-out', lockedUntil })).toEqual(
+        { outcome: 'locked-out', lockedUntil: new Date(lockedUntil) }
+      )
+    })
+
+    it.each(['invalid', 'surprise'])(
+      'returns undefined for the status %s',
+      (status) => {
+        expect(codeRequestOutcome({ status })).toBeUndefined()
+      }
+    )
+  })
 
   describe.each([
     [

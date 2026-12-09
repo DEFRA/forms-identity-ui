@@ -4,17 +4,15 @@ import Joi from 'joi'
 import { PURPOSE } from '~/src/server/common/constants/purposes.js'
 import * as identityApi from '~/src/server/lib/identity-api.js'
 import { getServiceToken } from '~/src/server/lib/service-token.js'
+import { codeRequestOutcome as sharedCodeRequestOutcome } from '~/src/server/services/otp-service.js'
 import {
   ALREADY_IN_USE,
-  CODE_SENT,
   INVALID_CODE,
   INVALID_CODE_CONSUMED_OR_EXPIRED,
   INVALID_CODE_FORMAT,
   INVALID_EMAIL,
   INVALID_PHONE,
-  LOCKED_OUT,
   NOT_MATCHED,
-  OTP_ISSUED,
   RESTART,
   SAME_AS_CURRENT,
   SIGNED_IN,
@@ -76,14 +74,9 @@ function emailErrorKey(email, requiredKey) {
  * @returns {{ outcome: 'code-sent' } | { outcome: 'locked-out', lockedUntil: Date } | null} null for invalid
  */
 function codeRequestOutcome(result) {
-  if (result.status === OTP_ISSUED) {
-    return { outcome: CODE_SENT }
-  }
-  if (result.status === LOCKED_OUT) {
-    return {
-      outcome: LOCKED_OUT,
-      lockedUntil: new Date(/** @type {string} */ (result.lockedUntil))
-    }
+  const outcome = sharedCodeRequestOutcome(result)
+  if (outcome) {
+    return outcome
   }
   if (result.status === 'invalid') {
     return null
