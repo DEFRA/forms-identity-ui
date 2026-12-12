@@ -1,0 +1,54 @@
+@startuml
+skinparam shadowing false
+
+start
+:Sign-in page "Enter your email address";
+:Follow "I can't access my email";
+repeat
+  :recover/cant-access
+  Enter the old email address and the phone number;
+repeat while (A field is empty or badly formatted?) is (yes)
+-> no;
+if (Details match an account?) then (no)
+  :No-match page;
+  if (User choice) then (try again)
+    :Back to recover/cant-access;
+    stop
+  else (create a new sign-in)
+    :recover/register
+    Phone number kept in the session;
+    :Usual sign-in, starting at the email page.
+    The phone page is filled in;
+    stop
+  endif
+elseif (Details match. Too many codes requested?) then (yes)
+  :Locked-out page;
+  stop
+else (code sent by SMS)
+endif
+repeat
+  :recover/check-phone
+  Enter the SMS code;
+repeat while (Code wrong?) is (yes)
+-> correct;
+:recover/new-email
+Enter a new email address;
+note right
+  Refused when it is the same as the
+  current address or used by another account
+end note
+repeat
+  :recover/check-new-email
+  Enter the email code;
+repeat while (Code wrong?) is (yes)
+-> correct;
+:forms-identity-api changes the email address,
+ends the account's other sessions
+and emails the old and new addresses;
+:recover/email-changed
+Confirmation page;
+:Continue: the user is signed in
+and returned to the client;
+stop
+
+@enduml

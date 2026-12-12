@@ -127,7 +127,8 @@
       ]
     },
     "email": {
-      "title": "Enter your email address"
+      "title": "Enter your email address",
+      "cantAccessLink": "I can’t access my email"
     },
     "code": {
       "sentTo": "We have sent an email to: [[email]]",
@@ -192,5 +193,53 @@
     "body": "If you sign out, you’ll need to sign in again using your email address and security code.",
     "button": "Sign out",
     "cancel": "Cancel"
+  },
+  "recovery": {
+    "cantAccess": {
+      "caption": "I can’t access my email",
+      "title": "Enter the details you used to sign in",
+      "body": "If your details match, we will send a security code to your mobile phone number so you can change your email address.",
+      "emailLabel": "Email address"
+    },
+    "noMatch": {
+      "title": "We could not find a sign-in for these details",
+      "body": "There is no sign-in that uses both this email address and this mobile phone number.",
+      "phoneShared": "A mobile phone number can be used for more than one sign-in, so we check the email address and the mobile phone number together.",
+      "tryAgain": "Enter a different email address or mobile phone number",
+      "registerTitle": "Create a new sign-in",
+      "registerBody": "If you have not signed in before, you can create a new sign-in. You will need to enter an email address you can access. We will send a security code to it to confirm it.",
+      "registerButton": "Create a new sign-in"
+    },
+    "checkPhone": {
+      "body": "If your details match, we have sent you a text.",
+      "inset": "If your details match, we have sent a security code to your mobile phone number ending with",
+      "problemsDetails": {
+        "body": "We can <a class=\"govuk-link govuk-link--no-visited-state\" href=\"./get-security-code\">send the security code again</a> if the security code is not working or you did not receive it."
+      }
+    },
+    "getSecurityCode": {
+      "arrivalInfo": "It might take a few minutes to arrive."
+    },
+    "newEmail": {
+      "body": "We’ll send a security code to this email to confirm it.",
+      "label": "New email address",
+      "required": "Enter your new email address"
+    },
+    "checkNewEmail": {
+      "codeInfo": "The email contains a 6 digit security code.",
+      "expiryInfo": "The security code will expire after 15 minutes.",
+      "problemsDetails": {
+        "body": "We can <button type=\"submit\" form=\"recover-resend\" class=\"govuk-link govuk-link--no-visited-state app-link-button\">send the security code again</button> or you can <a class=\"govuk-link govuk-link--no-visited-state\" href=\"./new-email\">use a different email address</a>."
+      }
+    },
+    "codeExpired": {
+      "sentToPhone": "If your details matched, we sent the security code to your mobile phone number ending with"
+    },
+    "emailChanged": {
+      "title": "Your email address has been changed",
+      "body": "Your new email address is",
+      "info": "Use this email address the next time you sign in.",
+      "button": "Return to form"
+    }
   }
 }

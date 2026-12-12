@@ -9,14 +9,22 @@ import {
 } from '~/src/server/common/helpers/fetch.js'
 import { hashId } from '~/src/server/common/helpers/hash-id.js'
 import {
+  checkRecoveryPhone,
+  completeRecovery,
   completeSignup,
   deleteAccount,
   getAccount,
   getOtpTarget,
   reportSignOut,
   requestOtpViaEmail,
+  requestRecoveryEmail,
+  resendRecoveryEmailCode,
+  resendRecoveryPhoneCode,
+  startRecovery,
+  updateEmail,
   updatePhone,
-  verifyOtp
+  verifyOtp,
+  verifyRecoveryPhone
 } from '~/src/server/lib/identity-api.js'
 
 jest.mock('~/src/server/common/helpers/fetch.js', () => ({
@@ -158,6 +166,26 @@ describe('identity-api client', () => {
     ).rejects.toMatchObject({ output: { statusCode: 502 } })
   })
 
+  it('updateEmail sends the language of the email to the previous address', async () => {
+    jest
+      .mocked(patchJson)
+      .mockResolvedValue(/** @type {never} */ ({ body: { status: 'valid' } }))
+
+    expect(
+      await updateEmail(
+        { uid: 'uid-1', accountId: 'account-1', language: 'cy' },
+        'token-1'
+      )
+    ).toEqual({ status: 'valid' })
+
+    const [url, options] =
+      /** @type {[URL, { payload: object, headers: object }]} */ (
+        jest.mocked(patchJson).mock.calls[0]
+      )
+    expect(url.href).toBe(`${API}/accounts/${hashId('uid-1')}/account-1/email`)
+    expect(options.payload).toEqual({ language: 'cy' })
+  })
+
   it('updatePhone turns a 400 from the API into the invalid-phone verdict', async () => {
     jest
       .mocked(patchJson)
@@ -210,6 +238,109 @@ describe('identity-api client', () => {
       jest.mocked(getJson).mock.calls[0][0].pathname.split('/')[2]
     ]
     expect(sent).toEqual(Array(4).fill(hashId('uid-1')))
+  })
+
+  it.each([
+    [
+      'startRecovery',
+      () =>
+        startRecovery(
+          {
+            uid: 'uid-1',
+            email: 'a@b.com',
+            phone: '07911 123456',
+            language: 'en-GB',
+            serviceName: 'Apply for a licence'
+          },
+          'token-1'
+        ),
+      '/recovery/start',
+      {
+        email: 'a@b.com',
+        phone: '07911 123456',
+        language: 'en-GB',
+        serviceName: 'Apply for a licence'
+      }
+    ],
+    [
+      'resendRecoveryPhoneCode',
+      () =>
+        resendRecoveryPhoneCode({ uid: 'uid-1', language: 'cy' }, 'token-1'),
+      '/recovery/phone/resend',
+      { language: 'cy' }
+    ],
+    [
+      'verifyRecoveryPhone',
+      () => verifyRecoveryPhone({ uid: 'uid-1', code: '123456' }, 'token-1'),
+      '/recovery/phone/verify',
+      { code: '123456' }
+    ],
+    [
+      'requestRecoveryEmail',
+      () =>
+        requestRecoveryEmail(
+          { uid: 'uid-1', email: 'new@b.com', language: 'en-GB' },
+          'token-1'
+        ),
+      '/recovery/email',
+      { email: 'new@b.com', language: 'en-GB' }
+    ],
+    [
+      'resendRecoveryEmailCode',
+      () =>
+        resendRecoveryEmailCode({ uid: 'uid-1', language: 'en-GB' }, 'token-1'),
+      '/recovery/email/resend',
+      { language: 'en-GB' }
+    ],
+    [
+      'completeRecovery',
+      () =>
+        completeRecovery(
+          { uid: 'uid-1', code: '123456', language: 'cy' },
+          'token-1'
+        ),
+      '/recovery/complete',
+      { code: '123456', language: 'cy' }
+    ]
+  ])(
+    '%s posts the hashed uid with the caller credential',
+    async (_name, call, path, fields) => {
+      jest
+        .mocked(postJson)
+        .mockResolvedValue(
+          /** @type {never} */ ({ body: { status: 'otp-issued' } })
+        )
+
+      expect(await call()).toEqual({ status: 'otp-issued' })
+
+      const [url, options] =
+        /** @type {[URL, { payload: object, headers: object }]} */ (
+          jest.mocked(postJson).mock.calls[0]
+        )
+      expect(url.href).toBe(`${API}${path}`)
+      expect(options.headers).toEqual(AUTH_HEADERS)
+      expect(options.payload).toEqual({ uid: hashId('uid-1'), ...fields })
+    }
+  )
+
+  it('checkRecoveryPhone posts only the phone number with the caller credential', async () => {
+    jest
+      .mocked(postJson)
+      .mockResolvedValue(
+        /** @type {never} */ ({ body: { status: 'invalid-phone' } })
+      )
+
+    expect(
+      await checkRecoveryPhone({ phone: '01632 960001' }, 'token-1')
+    ).toEqual({ status: 'invalid-phone' })
+
+    const [url, options] =
+      /** @type {[URL, { payload: object, headers: object }]} */ (
+        jest.mocked(postJson).mock.calls[0]
+      )
+    expect(url.href).toBe(`${API}/recovery/phone/check`)
+    expect(options.headers).toEqual(AUTH_HEADERS)
+    expect(options.payload).toEqual({ phone: '01632 960001' })
   })
 
   it('every call carries the caller credential', async () => {

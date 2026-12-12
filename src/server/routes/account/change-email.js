@@ -4,6 +4,7 @@ import { PURPOSE } from '~/src/server/common/constants/purposes.js'
 import { sessionNames } from '~/src/server/common/constants/session-names.js'
 import { TRANSPORT } from '~/src/server/common/constants/transport.js'
 import { formatHoursUntil } from '~/src/server/common/helpers/duration.js'
+import { getPhoneEndDigits } from '~/src/server/common/helpers/phone.js'
 import { getLanguage } from '~/src/server/i18n/index.js'
 import {
   ACCOUNT_PATH,
@@ -11,14 +12,13 @@ import {
   codeErrorKey,
   flashResendIfRequested,
   getOtp,
-  getPhoneEndDigits,
   getSessionUid,
   otpMissing,
   otpVerified,
   preHandler
 } from '~/src/server/routes/account/account.js'
 import { requiredSignInAuthOptions } from '~/src/server/routes/account-sign-in.js'
-import { formPayload } from '~/src/server/routes/interaction.js'
+import { emailSchema, formPayload } from '~/src/server/routes/schemas.js'
 import * as accountService from '~/src/server/services/account-service.js'
 import {
   requestOtpViaEmail,
@@ -56,8 +56,6 @@ const errorsLookup = /** @type {Record<string, string>} */ ({
   [SAME_AS_CURRENT]: 'account.newEmail.errorSameAsCurrent',
   [ALREADY_IN_USE]: 'account.newEmail.errorAlreadyTaken'
 })
-
-const emailSchema = Joi.string().email().required()
 
 const transportSchema = Joi.object({
   transport: Joi.string().valid(TRANSPORT.EMAIL, TRANSPORT.SMS).required(),
@@ -376,7 +374,8 @@ export default /** @type {ServerRoute[]} */ (
           // Update the email address in the account. This will also consume the email OTP
           const changeResult = await accountService.changeEmailAddress(
             uid,
-            account.id
+            account.id,
+            getLanguage(request.query, request.yar)
           )
 
           // Failure in the API - display error page so user can follow link to re-enter email

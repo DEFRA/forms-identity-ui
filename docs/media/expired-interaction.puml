@@ -1,0 +1,26 @@
+@startuml
+skinparam shadowing false
+autonumber
+
+actor "Browser" as Browser
+participant "forms-runner" as Runner
+participant "forms-identity-ui" as UI
+
+Browser -> Runner : open a page that needs sign-in
+Runner -> UI : pushed authorization request
+Runner --> Browser : redirect to /auth
+Browser -> UI : GET /auth
+UI -> UI : create interaction (uid)
+UI -> UI : remember redirect_uri and state\nfor the uid in the user's session
+UI --> Browser : sign-in pages
+
+... The user is slow. The interaction lifetime ends and the provider deletes the interaction ...
+
+Browser -> UI : any /interaction/{uid}/... page
+UI -> UI : interaction not found;\ntake the remembered redirect_uri and state
+UI --> Browser : redirect to redirect_uri with\nerror=login_required, state, iss
+Browser -> Runner : GET callback
+Runner -> Runner : state matches the pending sign-in
+Runner --> Browser : start a new sign-in\nwith the same return URL
+
+@enduml
