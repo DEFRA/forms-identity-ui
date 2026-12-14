@@ -98,14 +98,10 @@ the email address in the first step, and read from the OTP records after that.
 
 `POST /recovery/start`:
 
-1. Converts the phone number to E.164. It accepts UK and international mobile
-   numbers and the Ofcom test range (07700 900000 to 07700 900999). Any other
-   number gives `invalid-phone`.
+1. Converts the phone number to E.164. It accepts UK and international mobile numbers and the Ofcom test range (07700 900000 to 07700 900999). Any other number gives `invalid-phone`.
 2. Finds the account by email address (lower case, not deleted).
-3. Compares the phone number exactly with the number on the account. Account
-   numbers are stored in E.164, so no other normalisation is needed.
-4. If there is no match, it records an audit event and answers `not-matched`.
-   Nothing is sent.
+3. Compares the phone number exactly with the number on the account. Account numbers are stored in E.164, so no other normalisation is needed.
+4. If there is no match, it records an audit event and answers `not-matched`. Nothing is sent.
 5. If there is a match, it issues an SMS code.
 
 The answer is `not-matched` whether the email address has no account or the
@@ -143,17 +139,9 @@ again.
 `POST /recovery/complete` does the following:
 
 1. Checks the email code and marks it verified, in a MongoDB transaction.
-2. In a second transaction (`applyEmailChange` in `account-service.js`, shared
-   with the "change email address" journey):
-   - reads both verified OTP records and the account again
-   - changes the email address on the account
-   - marks both OTP records consumed
-   - clears the request counts for the phone number and the new email address
-   - writes the `AccountRecovered` and `SignIn` audit events
-3. Sends an "email address changed" email to the new address and to the
-   previous address.
-4. Ends every session of the account, and deletes its grants and tokens
-   (`endAccountSessions` in `oidc-repository.js`).
+2. In a second transaction (`applyEmailChange` in `account-service.js`, shared with the "change email address" journey), it reads both verified OTP records and the account again, changes the email address on the account, marks both OTP records consumed, clears the request counts for the phone number and the new email address, and writes the `AccountRecovered` and `SignIn` audit events.
+3. Sends an "email address changed" email to the new address and to the previous address.
+4. Ends every session of the account, and deletes its grants and tokens (`endAccountSessions` in `oidc-repository.js`).
 5. Answers `signed-in` with the account id and the client sessions it ended.
 
 If another account takes the new address between steps 1 and 2, the unique
@@ -287,21 +275,10 @@ sign-in.
 
 ### Deployment order
 
-1. Publish `@defra/forms-model` with `IDENTITY_ACCOUNT_RECOVERED`,
-   `IDENTITY_RECOVERY_DETAILS_NOT_MATCHED` and `IdentityRecoveryNotMatchedReason`
-   (4.0.9 or later).
-2. Deploy forms-audit-api with that version. It validates each incoming
-   message against the forms-model schema. A message it does not know is not
-   deleted from the queue, and ends on the dead-letter queue. It can be
-   redriven after the upgrade.
-3. Set `NOTIFY_EMAIL_CHANGED_TEMPLATE_ID` on forms-identity-api. It is
-   required and has no default. The OTP template settings were also split by
-   language (`NOTIFY_OTP_ENGLISH_TEMPLATE_ID`, `NOTIFY_OTP_WELSH_TEMPLATE_ID`,
-   `NOTIFY_OTP_SMS_ENGLISH_TEMPLATE_ID`, `NOTIFY_OTP_SMS_WELSH_TEMPLATE_ID`).
-4. Deploy forms-identity-api. It must be live before forms-identity-ui, as the
-   UI calls the new `/recovery/*` routes. It also adds indexes on
-   `payload.accountId` for the session, grant and token collections at
-   startup.
+1. Publish `@defra/forms-model` with `IDENTITY_ACCOUNT_RECOVERED`, `IDENTITY_RECOVERY_DETAILS_NOT_MATCHED` and `IdentityRecoveryNotMatchedReason` (4.0.9 or later).
+2. Deploy forms-audit-api with that version. It validates each incoming message against the forms-model schema. A message it does not know is not deleted from the queue, and ends on the dead-letter queue. It can be redriven after the upgrade.
+3. Set `NOTIFY_EMAIL_CHANGED_TEMPLATE_ID` on forms-identity-api. It is required and has no default. The OTP template settings were also split by language (`NOTIFY_OTP_ENGLISH_TEMPLATE_ID`, `NOTIFY_OTP_WELSH_TEMPLATE_ID`, `NOTIFY_OTP_SMS_ENGLISH_TEMPLATE_ID`, `NOTIFY_OTP_SMS_WELSH_TEMPLATE_ID`).
+4. Deploy forms-identity-api. It must be live before forms-identity-ui, as the UI calls the new `/recovery/*` routes. It also adds indexes on `payload.accountId` for the session, grant and token collections at startup.
 5. Deploy forms-runner, so that it handles `error=login_required`.
 6. Deploy forms-identity-ui.
 
