@@ -463,6 +463,92 @@ describe('sign-in round trip', () => {
     const genuine = await tokenRequest(await refreshParams(refreshToken))
     expect(genuine.statusCode).toBe(200)
   })
+
+  describe('a sign in that has expired', () => {
+    /**
+     * Starts a sign in with a pushed authorization request, as the runner
+     * does, and opens the "I can't access my email" page
+     * @returns {Promise<{ interaction: string, uid: string }>}
+     */
+    async function startPushedSignIn() {
+      jar.clear()
+
+      const challenge = createHash('sha256')
+        .update(randomBytes(32).toString('base64url'))
+        .digest('base64url')
+
+      const pushed = await browse('/request', {
+        client_id: 'runner',
+        response_type: 'code',
+        scope: CLIENT_SCOPE,
+        prompt: 'login consent',
+        redirect_uri: REDIRECT_URI,
+        state: 'state-expired',
+        nonce: 'nonce-expired',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        client_assertion_type: CLIENT_ASSERTION_TYPE,
+        client_assertion: await clientAssertion()
+      })
+      expect(pushed.statusCode).toBe(201)
+
+      const requestUri = String(JSON.parse(pushed.payload).request_uri)
+      const start = await browse(
+        `/auth?${new URLSearchParams({ client_id: 'runner', request_uri: requestUri }).toString()}`
+      )
+      expect(start.statusCode).toBe(303)
+
+      const interaction = String(start.headers.location)
+      expect((await browse(interaction)).statusCode).toBe(302)
+      expect(
+        (await browse(`${interaction}/recover/cant-access`)).statusCode
+      ).toBe(200)
+
+      return { interaction, uid: interaction.split('/')[2] }
+    }
+
+    /**
+     * Deletes the interaction, as the provider does at the end of its
+     * lifetime
+     * @param {string} uid
+     */
+    function expire(uid) {
+      expect(artifacts.delete(`interaction/${hashId(uid)}`)).toBe(true)
+    }
+
+    it('sends the user back to the client, which can start a new sign in', async () => {
+      const { interaction, uid } = await startPushedSignIn()
+      expire(uid)
+
+      const expired = await browse(`${interaction}/recover/cant-access`)
+
+      expect(expired.statusCode).toBe(302)
+      const callback = new URL(String(expired.headers.location))
+      expect(callback.origin + callback.pathname).toBe(REDIRECT_URI)
+      expect(callback.searchParams.get('error')).toBe('login_required')
+      expect(callback.searchParams.get('state')).toBe('state-expired')
+      expect(callback.searchParams.get('iss')).toBe(ISSUER)
+
+      // sent back once: the client has started a new sign in by then
+      expect((await browse(`${interaction}/email`)).statusCode).toBe(410)
+    })
+
+    it('shows the timed-out page for a page of a sign in that finished', async () => {
+      const { interaction } = await startPushedSignIn()
+
+      await browse(`${interaction}/email`, { ...crumb(), email: EMAIL })
+      await browse(`${interaction}/code`, { ...crumb(), code: KNOWN_CODE })
+      const finished = await follow(
+        await browse(`${interaction}/phone`, { ...crumb(), phone: PHONE })
+      )
+      expect(
+        new URL(String(finished.headers.location)).searchParams.get('code')
+      ).toBeTruthy()
+
+      expect((await browse(`${interaction}/code`)).statusCode).toBe(410)
+    })
+  })
+
   describe('a sign in when the client provides the identity', () => {
     /**
      * Starts a sign in with the user's ID token in `id_token_hint` and no

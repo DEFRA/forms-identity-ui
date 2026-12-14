@@ -5,3 +5,4 @@ export { default as accountRoutes } from '~/src/server/routes/account/account.js
 export { default as accountChangeEmailRoutes } from '~/src/server/routes/account/change-email.js'
 export { default as accountChangePhoneRoutes } from '~/src/server/routes/account/change-phone.js'
 export { default as interactionRoutes } from '~/src/server/routes/interaction.js'
+export { default as recoveryRoutes } from '~/src/server/routes/recovery.js'

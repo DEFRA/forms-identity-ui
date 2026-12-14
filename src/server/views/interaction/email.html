@@ -39,6 +39,10 @@
         {{ govukButton({ text: t('common.continue') }) }}
       </form>
 
+      <p class="govuk-body">
+        <a class="govuk-link" href="/interaction/{{ uid }}/recover/cant-access">{{ t('signin.email.cantAccessLink') }}</a>
+      </p>
+
     </div>
   </div>
 {% endblock %}

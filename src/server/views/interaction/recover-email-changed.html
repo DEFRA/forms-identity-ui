@@ -1,0 +1,28 @@
+{% extends "layouts/page.html" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/panel/macro.njk" import govukPanel %}
+
+{% set pageTitle = t('recovery.emailChanged.title') %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+
+      {% call govukPanel({
+        titleText: t('recovery.emailChanged.title')
+      }) %}
+        {{ t('recovery.emailChanged.body') }}<br><strong>{{ email }}</strong>
+      {% endcall %}
+
+      <p class="govuk-body">{{ t('recovery.emailChanged.info') }}</p>
+
+      <form method="post" action="/interaction/{{ uid }}/recover/email-changed" novalidate>
+        <input type="hidden" name="crumb" value="{{ crumb }}">
+
+        {{ govukButton({ text: t('recovery.emailChanged.button') }) }}
+      </form>
+
+    </div>
+  </div>
+{% endblock %}

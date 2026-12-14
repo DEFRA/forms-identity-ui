@@ -1,0 +1,60 @@
+{% extends "layouts/page.html" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+
+{% set pageTitle = t('recovery.cantAccess.title') %}
+
+{% set errorList = [] %}
+{% for error in errors %}
+  {% set errorList = (errorList.push({ text: t(error.errorKey), href: "#" + error.field }), errorList) %}
+{% endfor %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+
+      {% if errorList | length %}
+        {{ govukErrorSummary({
+          titleText: t('errors.errorSummaryTitle'),
+          errorList: errorList
+        }) }}
+      {% endif %}
+
+      <span class="govuk-caption-l">{{ t('recovery.cantAccess.caption') }}</span>
+      <h1 class="govuk-heading-l">{{ t('recovery.cantAccess.title') }}</h1>
+
+      <p class="govuk-body">{{ t('recovery.cantAccess.body') }}</p>
+
+      <form method="post" action="/interaction/{{ uid }}/recover/cant-access" novalidate>
+        <input type="hidden" name="crumb" value="{{ crumb }}">
+
+        {{ govukInput({
+          label: { text: t('recovery.cantAccess.emailLabel') },
+          id: "email",
+          name: "email",
+          type: "email",
+          autocomplete: "email",
+          spellcheck: false,
+          value: email,
+          errorMessage: { text: t(emailErrorKey) } if emailErrorKey else undefined
+        }) }}
+
+        {{ govukInput({
+          label: { text: t('common.phoneNumber') },
+          classes: "govuk-input--width-20",
+          id: "phone",
+          name: "phone",
+          type: "tel",
+          autocomplete: "tel",
+          value: phone,
+          errorMessage: { text: t(phoneErrorKey) } if phoneErrorKey else undefined
+        }) }}
+
+        {{ govukButton({ text: t('common.continue') }) }}
+      </form>
+
+    </div>
+  </div>
+{% endblock %}

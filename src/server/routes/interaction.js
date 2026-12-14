@@ -5,19 +5,31 @@ import Joi from 'joi'
 import { errors } from 'oidc-provider'
 
 import { config } from '~/src/config/index.js'
-import { sessionNames } from '~/src/server/common/constants/session-names.js'
+import {
+  SESSION_KEY_REGISTRATION_PHONE,
+  sessionNames
+} from '~/src/server/common/constants/session-names.js'
 import {
   formatDuration,
   formatHoursUntil
 } from '~/src/server/common/helpers/duration.js'
-import { CY, EN_GB } from '~/src/server/constants.js'
 import {
   getLanguage,
   overrideLanguageFromUiLocales,
   setLanguage
 } from '~/src/server/i18n/index.js'
 import { signinFormCsp } from '~/src/server/plugins/blankie.js'
+import {
+  formPayload,
+  querySchema,
+  uidParams
+} from '~/src/server/routes/schemas.js'
 import * as accountService from '~/src/server/services/account-service.js'
+import {
+  forgetInteractionReturn,
+  rememberInteractionReturn,
+  takeExpiredInteractionReturn
+} from '~/src/server/services/interaction-return.js'
 import {
   INVALID_CODE_CONSUMED_OR_EXPIRED,
   INVALID_EMAIL,
@@ -36,36 +48,19 @@ const INTERACTION_TTL_SECONDS = config.get('oidc.ttl.interaction')
 // account, taken from the setting that ends the provider session
 const SESSION_TTL_SECONDS = config.get('oidc.ttl.session')
 
-const uidParams = Joi.object({ uid: Joi.string().required() })
 const emailQuery = Joi.object({ resend: Joi.boolean().optional() })
-const languageSchema = Joi.string().valid(EN_GB, CY).optional()
-const querySchema = Joi.object()
-  .keys({ language: languageSchema })
-  .unknown(true)
-
-/**
- * Each form posts exactly one field plus the crumb. A duplicated key makes
- * hapi parse the field as an array, so its type is pinned at the boundary —
- * the handlers and the signin service only ever see a string or nothing.
- * @param {string} field
- */
-export function formPayload(field) {
-  return Joi.object({
-    crumb: Joi.string().optional(),
-    [field]: Joi.string().allow('').optional()
-  })
-}
 
 /* eslint-disable jsdoc/reject-any-type -- hapi request refs are invariant, so only any-ref helpers can be shared by payload-narrowed routes */
 
 /**
- * Add property 'isSignIn' to the model so the page titling can be tailored to these flows
+ * Renders a sign-in page. Adds `isSignIn` to the model so that the page title
+ * is tailored to the sign-in journeys.
  * @param {ResponseToolkit<any>} h
  * @param {string} viewName
  * @param { object | undefined } model
  * @returns {ResponseObject}
  */
-function addTitleFlagToViewModel(h, viewName, model) {
+export function signInView(h, viewName, model) {
   return h.view(viewName, { ...model, isSignIn: true })
 }
 
@@ -79,8 +74,10 @@ function addTitleFlagToViewModel(h, viewName, model) {
  * refuses to start if one is missing it (see assertInteractionRoutesGated
  * below).
  *
- * If the sign-in has expired or the cookie is missing, the user sees the
- * timed-out page. Any other failure becomes a 500 error page.
+ * If the sign-in has expired or the cookie is missing, the user is sent back
+ * to the client, which starts a new sign-in. When the session does not say
+ * which client the sign-in came from, the user sees the timed-out page. Any
+ * other failure becomes a 500 error page.
  * @param {Request<any>} request
  * @param {ResponseToolkit<any>} h
  */
@@ -100,10 +97,23 @@ export async function requireInteraction(request, h) {
     // The user is already signed in when the interaction only asks for consent
     setUserId(details.session?.accountId)
 
+    rememberInteractionReturn(request.yar, details)
+
     return details
   } catch (err) {
     if (err instanceof errors.SessionNotFound) {
-      return addTitleFlagToViewModel(h, 'interaction/timed-out', {
+      // The uid in the address is the only link to the deleted interaction.
+      // A uid that this session never saw finds nothing.
+      const expiredReturn = takeExpiredInteractionReturn(
+        request.yar,
+        String(request.params.uid)
+      )
+
+      if (expiredReturn) {
+        return h.redirect(expiredReturn).takeover()
+      }
+
+      return signInView(h, 'interaction/timed-out', {
         interactionDuration: formatDuration(
           INTERACTION_TTL_SECONDS,
           getLanguage(request.query, request.yar)
@@ -117,12 +127,12 @@ export async function requireInteraction(request, h) {
 }
 
 /** The pre entry every /interaction route must carry */
-const GATE = {
+export const GATE = {
   method: requireInteraction,
   assign: /** @type {const} */ ('details')
 }
 
-const commonOptions = {
+export const commonOptions = {
   validate: { params: uidParams, query: querySchema },
   plugins: { blankie: signinFormCsp },
   pre: [GATE]
@@ -173,6 +183,22 @@ export function assertInteractionRoutesGated(server) {
 }
 
 /**
+ * Forgets where a finished interaction came from, so that a page of the
+ * finished sign-in, reached with Back, shows the timed-out page and does not
+ * start another sign-in. The provider writes the response itself and the
+ * handler returns h.abandon, so hapi skips onPreResponse, where yar saves the
+ * session. The session is therefore saved here, which also saves any other
+ * change the handler made to it.
+ * @param {Request<any>} request
+ * @param {ResponseToolkit<any>} h
+ * @param {string} uid
+ */
+async function forgetFinishedInteraction(request, h, uid) {
+  forgetInteractionReturn(request.yar, uid)
+  await request.yar.commit(h)
+}
+
+/**
  * Completes the OIDC interaction with a signed-in account. The provider
  * writes the resume redirect straight to the socket, so the handler must
  * return h.abandon.
@@ -180,8 +206,10 @@ export function assertInteractionRoutesGated(server) {
  * @param {ResponseToolkit<any>} h
  * @param {string} accountId
  */
-async function finishLogin(request, h, accountId) {
+export async function finishLogin(request, h, accountId) {
   setUserId(accountId)
+
+  await forgetFinishedInteraction(request, h, request.pre.details.uid)
 
   await request.server.app.oidcProvider.interactionFinished(
     request.raw.req,
@@ -306,7 +334,7 @@ async function commonOTPHandler(request, h, viewName) {
     return h.redirect(`/interaction/${uid}`)
   }
 
-  return addTitleFlagToViewModel(h, `interaction/${viewName}`, { email })
+  return signInView(h, `interaction/${viewName}`, { email })
 }
 
 /**
@@ -347,6 +375,7 @@ export default /** @type {ServerRoute[]} */ (
           // half was submitted in the earlier step and merges in via
           // mergeWithLastSubmission.
           const grantId = await saveConsentGrant(provider, details)
+          await forgetFinishedInteraction(request, h, details.uid)
           await provider.interactionFinished(
             request.raw.req,
             request.raw.res,
@@ -443,7 +472,7 @@ export default /** @type {ServerRoute[]} */ (
       handler(request, h) {
         const details = request.pre.details
 
-        return addTitleFlagToViewModel(h, 'interaction/email', {
+        return signInView(h, 'interaction/email', {
           uid: details.uid
         })
       }
@@ -494,7 +523,7 @@ export default /** @type {ServerRoute[]} */ (
           .flash(sessionNames.codeResendSuccessNotification)
           .at(0)
 
-        return addTitleFlagToViewModel(h, 'interaction/code', {
+        return signInView(h, 'interaction/code', {
           uid: details.uid,
           email,
           showResendNotification
@@ -538,7 +567,7 @@ export default /** @type {ServerRoute[]} */ (
           return h.redirect(`/interaction/${details.uid}`)
         }
 
-        return addTitleFlagToViewModel(h, 'interaction/code', {
+        return signInView(h, 'interaction/code', {
           uid: details.uid,
           email,
           errorKey: result.errorKey
@@ -569,8 +598,17 @@ export default /** @type {ServerRoute[]} */ (
       path: '/interaction/{uid}/phone',
       options: commonOptions,
       handler(request, h) {
-        return addTitleFlagToViewModel(h, 'interaction/phone', {
-          uid: request.pre.details.uid
+        const { uid } = request.pre.details
+        const registration =
+          /** @type {{ uid: string, phone: string } | null} */ (
+            request.yar.get(SESSION_KEY_REGISTRATION_PHONE)
+          )
+
+        return signInView(h, 'interaction/phone', {
+          uid,
+          // the number typed on the recovery page, when the user chose to
+          // create a new sign-in with it
+          phone: registration?.uid === uid ? registration.phone : undefined
         })
       }
     }),
@@ -598,10 +636,11 @@ export default /** @type {ServerRoute[]} */ (
         const result = await signinService.submitPhone(details.uid, phone)
 
         if (result.outcome === SIGNED_IN) {
+          request.yar.clear(SESSION_KEY_REGISTRATION_PHONE)
           return finishLogin(request, h, result.accountId)
         }
         if (result.outcome === INVALID_PHONE) {
-          return addTitleFlagToViewModel(h, 'interaction/phone', {
+          return signInView(h, 'interaction/phone', {
             uid: details.uid,
             phone: result.phone,
             errorKey: result.errorKey

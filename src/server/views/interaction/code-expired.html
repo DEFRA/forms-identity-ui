@@ -11,15 +11,31 @@
     <div class="govuk-grid-column-two-thirds">
       <h1 class="govuk-heading-l">{{ t('signin.codeExpired.title') }}</h1>
 
-      {{ govukInsetText({ text: t('signin.codeExpired.sentTo', { email: email }) }) }}
+      {# The account recovery journey uses this page for its phone code #}
+      {# (sentToPhoneEndDigits, resendHref) and its email code (resendForm, #}
+      {# which sends a new code straight away) #}
+      {% if sentToPhoneEndDigits %}
+        <div class="govuk-inset-text">
+          {{ t('recovery.codeExpired.sentToPhone') }} <strong>{{ sentToPhoneEndDigits }}</strong>
+        </div>
+      {% else %}
+        {{ govukInsetText({ text: t('signin.codeExpired.sentTo', { email: email }) }) }}
+      {% endif %}
 
       <p class="govuk-body">{{ t('signin.codeExpired.expiryInfo') }}</p>
       <p class="govuk-body">{{ t('signin.codeExpired.resendInfo') }}</p>
 
-      {{ govukButton({
-        text: t('signin.codeExpired.getCode'),
-        href: "./resend"
-      }) }}
+      {% if resendForm %}
+        <form method="post" action="{{ resendForm }}" novalidate>
+          <input type="hidden" name="crumb" value="{{ crumb }}">
+          {{ govukButton({ text: t('signin.codeExpired.getCode') }) }}
+        </form>
+      {% else %}
+        {{ govukButton({
+          text: t('signin.codeExpired.getCode'),
+          href: resendHref or "./resend"
+        }) }}
+      {% endif %}
     </div>
   </div>
 {% endblock %}

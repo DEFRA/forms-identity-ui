@@ -1,21 +1,18 @@
-import Joi from 'joi'
-
 import { PURPOSE } from '~/src/server/common/constants/purposes.js'
 import * as identityApi from '~/src/server/lib/identity-api.js'
 import { getServiceToken } from '~/src/server/lib/service-token.js'
+import { emailSchema } from '~/src/server/routes/schemas.js'
 import { requestOtpViaEmail } from '~/src/server/services/otp-service.js'
 import {
   INVALID_CODE,
   INVALID_CODE_CONSUMED_OR_EXPIRED,
-  INVALID_CODE_FORMAT,
   INVALID_EMAIL,
   INVALID_PHONE,
   PHONE_REQUIRED,
   RESTART,
-  SIGNED_IN
+  SIGNED_IN,
+  codeErrorKey
 } from '~/src/server/services/outcomes.js'
-
-const emailSchema = Joi.string().email().required()
 
 /**
  * Journey outcomes: plain data the route handlers translate into
@@ -100,14 +97,11 @@ export async function submitCode(uid, code) {
   if (result.status === PHONE_REQUIRED) {
     return { outcome: PHONE_REQUIRED }
   }
-  if (result.status === INVALID_CODE_FORMAT) {
-    return { outcome: INVALID_CODE, errorKey: 'otp.codeFormatError' }
-  }
   if (result.status === INVALID_CODE_CONSUMED_OR_EXPIRED) {
     return { outcome: INVALID_CODE_CONSUMED_OR_EXPIRED }
   }
 
-  return { outcome: INVALID_CODE, errorKey: 'signin.code.errorInvalid' }
+  return { outcome: INVALID_CODE, errorKey: codeErrorKey(result.status) }
 }
 
 /**

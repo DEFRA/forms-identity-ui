@@ -3,8 +3,8 @@ import { getServiceToken } from '~/src/server/lib/service-token.js'
 import {
   INVALID_CODE,
   INVALID_CODE_CONSUMED_OR_EXPIRED,
-  INVALID_CODE_FORMAT,
-  VALID
+  VALID,
+  codeErrorKey
 } from '~/src/server/services/outcomes.js'
 
 /**
@@ -32,23 +32,24 @@ export async function submitCode(uid, code, purpose, accountId) {
   if (result.status === VALID) {
     return { outcome: VALID }
   }
-  if (result.status === INVALID_CODE_FORMAT) {
-    return { outcome: INVALID_CODE, errorKey: 'otp.codeFormatError' }
-  }
   if (result.status === INVALID_CODE_CONSUMED_OR_EXPIRED) {
     return { outcome: INVALID_CODE_CONSUMED_OR_EXPIRED }
   }
 
-  return { outcome: INVALID_CODE, errorKey: 'signin.code.errorInvalid' }
+  return { outcome: INVALID_CODE, errorKey: codeErrorKey(result.status) }
 }
 
 /**
  * Changes the email address on the account based on the email that was verified from the OTP
  * @param {string} uid
  * @param {string} accountId
+ * @param {string} language - the language of the email sent to the previous address
  */
-export async function changeEmailAddress(uid, accountId) {
-  return identityApi.updateEmail({ uid, accountId }, await getServiceToken())
+export async function changeEmailAddress(uid, accountId, language) {
+  return identityApi.updateEmail(
+    { uid, accountId, language },
+    await getServiceToken()
+  )
 }
 
 /**

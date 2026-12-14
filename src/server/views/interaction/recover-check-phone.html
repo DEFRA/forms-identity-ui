@@ -1,0 +1,51 @@
+{% extends "layouts/page.html" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/details/macro.njk" import govukDetails %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+
+{% set pageTitle = t('account.sentPhoneOtp.title') %}
+{% set errorMessage = { text: t(errorKey) } if errorKey else undefined %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+
+      {% if showResendNotification %}
+        {{ govukNotificationBanner({
+          type: "success",
+          titleText: t('common.success'),
+          text: t('otp.resendNotificationText')
+        }) }}
+      {% endif %}
+
+      {% include "account/partials/error-summary.html" %}
+
+      <span class="govuk-caption-l">{{ t('recovery.cantAccess.caption') }}</span>
+      <h1 class="govuk-heading-l">{{ t('account.sentPhoneOtp.title') }}</h1>
+
+      <p class="govuk-body">{{ t('recovery.checkPhone.body') }}</p>
+
+      <div class="govuk-inset-text">
+        {{ t('recovery.checkPhone.inset') }} <strong>{{ phoneEndDigits }}</strong>
+      </div>
+
+      <p class="govuk-body">{{ t('otp.expiryInfo') }}</p>
+
+      <form method="post" action="/interaction/{{ uid }}/recover/check-phone" novalidate>
+        <input type="hidden" name="crumb" value="{{ crumb }}">
+
+        {% include "account/partials/otp-field.html" %}
+
+        {{ govukButton({ text: t('common.continue') }) }}
+      </form>
+
+      {{ govukDetails({
+        summaryText: t('otp.problemsSummary'),
+        html: t('recovery.checkPhone.problemsDetails.body')
+      }) }}
+    </div>
+  </div>
+{% endblock %}
