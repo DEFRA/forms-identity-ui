@@ -1,0 +1,58 @@
+@startuml
+skinparam shadowing false
+autonumber
+
+actor "Browser" as Browser
+participant "forms-identity-ui" as UI
+participant "forms-identity-api" as API
+database "MongoDB" as Db
+participant "GOV.UK Notify" as Notify
+participant "Clients with\nsessions (runner)" as Clients
+
+== Step 1: prove the phone number ==
+Browser -> UI : POST recover/cant-access (email, phone)
+UI -> API : POST /recovery/start
+API -> Db : find account by email, compare phone
+alt no match
+  API -> API : audit RecoveryDetailsNotMatched
+  API --> UI : not-matched
+  UI --> Browser : no-match page
+else match
+  API -> Db : count request, store hashed code\n(RECOVERY_VERIFY_PHONE)
+  API -> Notify : SMS with code
+  API --> UI : otp-issued
+  UI --> Browser : redirect recover/check-phone
+end
+Browser -> UI : POST recover/check-phone (code)
+UI -> API : POST /recovery/phone/verify
+API -> Db : check code, mark verified,\nextend expiry
+API --> UI : valid
+
+== Step 2: prove the new email address ==
+Browser -> UI : POST recover/new-email (new email)
+UI -> API : POST /recovery/email
+API -> Db : read verified phone record,\ncheck address is free
+API -> Db : count request, store hashed code\n(RECOVERY_VERIFY_EMAIL)
+API -> Notify : email with code to new address
+API --> UI : otp-issued
+Browser -> UI : POST recover/check-new-email (code)
+UI -> API : POST /recovery/complete
+
+API -> Db : check email code, mark verified\n(own transaction)
+group one MongoDB transaction
+  API -> Db : re-read both verified OTP records\nand the account
+  API -> Db : update account email,\nconsume both OTP records,\nclear request counts
+  API -> API : audit AccountRecovered and SignIn\n(CDP audit and SNS)
+end
+API -> Notify : email-changed notice to old and new address
+API -> Db : delete the account's sessions,\ngrants and tokens
+API --> UI : signed-in, accountId, endedSessions
+UI -> Clients : back-channel logout token per ended session
+UI --> Browser : redirect recover/email-changed
+
+== Step 3: sign in ==
+Browser -> UI : POST recover/email-changed
+UI -> UI : finishLogin (oidc-provider)
+UI --> Browser : redirect to client with authorization code
+
+@enduml

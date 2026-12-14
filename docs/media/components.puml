@@ -1,0 +1,31 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam shadowing false
+left to right direction
+
+actor "User's browser" as Browser
+
+component "forms-runner" as Runner
+component "forms-identity-ui" as UI
+component "forms-identity-api" as API
+component "forms-audit-api" as AuditApi
+
+database "MongoDB\n(forms-identity-api)" as IdentityDb
+database "MongoDB\n(forms-audit-api)" as AuditDb
+cloud "GOV.UK Notify" as Notify
+queue "SNS topic and\nSQS queue" as Queue
+cloud "CDP audit" as CdpAudit
+
+Browser --> Runner : fills in forms
+Browser --> UI : recovery pages
+Runner --> UI : OIDC sign-in (PAR, callback)
+UI --> Runner : back-channel logout
+UI --> API : /recovery/* and /oidc/*
+API --> IdentityDb : accounts, OTPs,\nlockouts, OIDC sessions
+API --> Notify : codes and\nemail-changed notices
+API --> CdpAudit : audit records
+API --> Queue : audit messages
+Queue --> AuditApi : audit messages
+AuditApi --> AuditDb : audit records
+
+@enduml
