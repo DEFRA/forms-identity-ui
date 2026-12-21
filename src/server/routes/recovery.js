@@ -29,7 +29,7 @@ import {
 import * as recoveryService from '~/src/server/services/recovery-service.js'
 
 /**
- * The pages of the "I can't access my email" journey, relative to
+ * The pages of the "I cannot access my email" journey, relative to
  * /interaction/{uid}
  */
 const PAGE = /** @type {const} */ ({
@@ -223,7 +223,7 @@ async function getEmailStep(uid) {
 
 /**
  * Account recovery pages for a user who cannot access the email address on
- * their sign-in ("I can't access my email"). The user proves they hold the
+ * their sign-in ("I cannot access my email"). The user proves they hold the
  * phone number on the account, gives a new email address and proves they
  * hold that too. A page then confirms the new email address, and its button
  * signs the user in and returns them to the client.
@@ -254,7 +254,7 @@ export default /** @type {ServerRoute[]} */ (
      * Shows the first page of the journey: a form for the email address the
      * user can no longer access and the phone number on their account.
      *
-     * When: the user follows the "I can't access my email" link on the
+     * When: the user follows the "I cannot access my email" link on the
      * sign-in email page, the "try again" link on the no-match page, or the
      * back link on the "Check your phone" page. Every later route also
      * redirects here when its own requirements are not met.

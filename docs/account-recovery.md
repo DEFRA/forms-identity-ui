@@ -2,7 +2,7 @@
 
 Account recovery lets a user who can no longer access the email address on
 their sign-in change it to a new address, then sign in. The user starts it
-from the "I can't access my email" link on the "Enter your email address"
+from the "I cannot access my email" link on the "Enter your email address"
 sign-in page.
 
 The user proves who they are with the phone number on their account. They

@@ -128,7 +128,7 @@
     },
     "email": {
       "title": "Enter your email address",
-      "cantAccessLink": "I can’t access my email"
+      "cantAccessLink": "I cannot access my email"
     },
     "code": {
       "sentTo": "We have sent an email to: [[email]]",
@@ -196,7 +196,7 @@
   },
   "recovery": {
     "cantAccess": {
-      "caption": "I can’t access my email",
+      "caption": "I cannot access my email",
       "title": "Enter the details you used to sign in",
       "body": "If your details match, we will send a security code to your mobile phone number so you can change your email address.",
       "emailLabel": "Email address"

@@ -467,7 +467,7 @@ describe('sign-in round trip', () => {
   describe('a sign in that has expired', () => {
     /**
      * Starts a sign in with a pushed authorization request, as the runner
-     * does, and opens the "I can't access my email" page
+     * does, and opens the "I cannot access my email" page
      * @returns {Promise<{ interaction: string, uid: string }>}
      */
     async function startPushedSignIn() {

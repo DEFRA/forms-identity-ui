@@ -26,7 +26,7 @@ import {
  */
 
 /**
- * Journey outcomes for the account recovery pages ("I can't access my
+ * Journey outcomes for the account recovery pages ("I cannot access my
  * email"). Plain data that the route handlers turn into responses.
  * @typedef {{ outcome: 'invalid', email: string, phone: string, errors: FieldError[] }
  *   | { outcome: 'not-matched', email: string, phone: string }
