@@ -3,7 +3,7 @@ skinparam shadowing false
 
 start
 :Sign-in page "Enter your email address";
-:Follow "I can't access my email";
+:Follow "I cannot access my email";
 repeat
   :recover/cant-access
   Enter the old email address and the phone number;

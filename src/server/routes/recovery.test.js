@@ -188,7 +188,7 @@ describe('account recovery pages', () => {
       })
 
       expect(
-        container.getByRole('link', { name: 'I can’t access my email' })
+        container.getByRole('link', { name: 'I cannot access my email' })
       ).toHaveAttribute('href', `${BASE}/cant-access`)
     })
   })
@@ -207,7 +207,9 @@ describe('account recovery pages', () => {
           level: 1
         })
       ).toBeInTheDocument()
-      expect(container.getByText('I can’t access my email')).toBeInTheDocument()
+      expect(
+        container.getByText('I cannot access my email')
+      ).toBeInTheDocument()
       expect(
         container.getByRole('textbox', { name: 'Email address' })
       ).toBeInTheDocument()
